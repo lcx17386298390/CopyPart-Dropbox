@@ -86,14 +86,15 @@ def collect_media_files(dir_path, recursive):
             truncated = True
             return
         try:
-            size = path.stat().st_size
+            stat = path.stat()
         except OSError:
             return
         files.append({
             'name': path.name,
             'path': str(path),
             'rel_dir': rel_dir,
-            'size': size,
+            'size': stat.st_size,
+            'mtime': stat.st_mtime_ns,
             'extension': path.suffix.lower(),
             'is_image': is_image_file(path.name),
             'is_video': is_video_file(path.name),
@@ -336,7 +337,9 @@ def api_file():
             return jsonify({'success': False, 'error': '路径无效'})
         if not path.exists() or not path.is_file():
             return jsonify({'success': False, 'error': 'File not found'})
-        return send_file(str(path))
+        response = send_file(str(path))
+        response.headers['Cache-Control'] = 'no-cache'  # 图片等文件同名替换后也能立即刷新
+        return response
     except Exception as e:
         print(f"文件访问错误: {e}")
         return jsonify({'success': False, 'error': str(e)})
@@ -359,8 +362,10 @@ def api_video_stream():
         return jsonify({'success': False, 'error': 'File not found'})
 
     try:
+        stat = path.stat()
+        # 缓存键 = 路径 + 大小 + 修改时间：文件被同名替换（即使保留时间戳）也能失效重建
         cache_key = hashlib.sha256(
-            f"{path}:{path.stat().st_mtime_ns}".encode('utf-8')
+            f"{path}:{stat.st_size}:{stat.st_mtime_ns}".encode('utf-8')
         ).hexdigest()[:32]
         cache_file = VIDEO_CACHE_DIR / f"{path.stem[:50]}_{cache_key}.mp4"
 
@@ -400,7 +405,9 @@ def api_video_stream():
             print(f"转码完成: {path}")
 
         response = send_file(str(cache_file), mimetype='video/mp4')
-        response.headers['Cache-Control'] = 'public, max-age=86400'
+        # no-cache = 每次都带 ETag 条件校验：文件没变回 304（几乎无流量），
+        # 变了立即返回新内容，不会再出现同名文件替换后仍播旧视频的问题
+        response.headers['Cache-Control'] = 'no-cache'
         return response
 
     except subprocess.TimeoutExpired:
@@ -675,12 +682,14 @@ def api_collection_files():
                 if not f.is_file():
                     continue
                 rel = f"{group}/{f.name}"
+                stat = f.stat()
                 files.append({
                     'name': f.name,
                     'path': str(f),
                     'rel_path': rel,
                     'note': notes.get(rel, ''),
-                    'size': f.stat().st_size,
+                    'size': stat.st_size,
+                    'mtime': stat.st_mtime_ns,
                     'extension': f.suffix.lower(),
                     'is_image': is_image_file(f.name),
                     'is_video': is_video_file(f.name),

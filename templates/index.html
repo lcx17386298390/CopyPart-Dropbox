@@ -1502,16 +1502,17 @@
         let previewableFiles = [];
         let currentPreviewPath = '';
 
-        async function loadVideoPreview(filePath, fileItem) {
-            if (videoPreviewCache.has(filePath)) {
-                applyVideoPreview(fileItem, videoPreviewCache.get(filePath));
+        async function loadVideoPreview(filePath, fileItem, mtime) {
+            const cacheKey = `${filePath}?v=${mtime || ''}`;
+            if (videoPreviewCache.has(cacheKey)) {
+                applyVideoPreview(fileItem, videoPreviewCache.get(cacheKey));
                 return;
             }
             try {
-                const response = await fetch(`/api/video_preview?path=${encodeURIComponent(filePath)}`);
+                const response = await fetch(`/api/video_preview?path=${encodeURIComponent(filePath)}&v=${mtime || ''}`);
                 const data = await response.json();
                 if (data.success) {
-                    videoPreviewCache.set(filePath, data.preview);
+                    videoPreviewCache.set(cacheKey, data.preview);
                     applyVideoPreview(fileItem, data.preview);
                 } else {
                     showVideoIcon(fileItem);
@@ -1586,7 +1587,8 @@
                 const encodedFilePath = encodeURIComponent(filePath);
                 const safeFilePath = filePath.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
                 const safeFileName = file.name.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-                const fileUrl = `/api/file?path=${encodedFilePath}`;
+                // v=文件版本号（修改时间）：同名文件被替换后 URL 变化，绕开浏览器旧缓存
+                const fileUrl = `/api/file?path=${encodedFilePath}&v=${file.mtime || ''}`;
 
                 let previewContent = '';
                 if (file.is_image) {
@@ -1611,6 +1613,7 @@
                 <div class="file-item"
                     data-file-path="${safeFilePath}"
                     data-file-name="${safeFileName}"
+                    data-mtime="${file.mtime || ''}"
                     data-is-image="${file.is_image}"
                     data-is-video="${file.is_video}">
                     ${favBadge}
@@ -1634,7 +1637,7 @@
                     const fileItem = Array.from(container.children).find(item =>
                         item.classList.contains('file-item') && item.dataset.filePath === file.path
                     );
-                    if (fileItem) loadVideoPreview(file.path, fileItem);
+                    if (fileItem) loadVideoPreview(file.path, fileItem, file.mtime);
                 }
             });
 
@@ -1679,11 +1682,11 @@
         }
 
         // ================= 预览与播放 =================
-        function previewFile(filePath, fileName, isImage, isVideo) {
+        function previewFile(filePath, fileName, isImage, isVideo, mtime) {
             if (isImage) {
-                previewImage(filePath, fileName);
+                previewImage(filePath, fileName, mtime);
             } else if (isVideo) {
-                playVideo(filePath, fileName);
+                playVideo(filePath, fileName, mtime);
             } else {
                 // 非媒体文件（文档/压缩包等）双击直接下载
                 downloadSingleFile(filePath);
@@ -1698,9 +1701,9 @@
         function openPreview(file) {
             currentPreviewPath = file.path;
             if (file.is_image) {
-                previewImage(file.path, file.name);
+                previewImage(file.path, file.name, file.mtime);
             } else {
-                playVideo(file.path, file.name);
+                playVideo(file.path, file.name, file.mtime);
             }
         }
 
@@ -1727,7 +1730,7 @@
             if (target) openPreview(target);
         }
 
-        function playVideo(videoPath, videoName) {
+        function playVideo(videoPath, videoName, mtime) {
             const videoPlayer = document.getElementById('videoPlayer');
             const modal = document.getElementById('videoModal');
             const videoTitle = document.getElementById('videoTitle');
@@ -1738,7 +1741,8 @@
             // 服务器会把视频统一转码为 H.264 MP4，首次打开需要等待转码
             videoTitle.textContent = `${videoName}（首次播放需转码，请稍候…）`;
 
-            videoPlayer.src = `/api/video_stream?path=${encodeURIComponent(videoPath)}`;
+            // v=版本号（修改时间）：文件被同名替换后 URL 变化，浏览器不会再用旧缓存
+            videoPlayer.src = `/api/video_stream?path=${encodeURIComponent(videoPath)}&v=${mtime || ''}`;
 
             // 重置控制栏显示
             document.getElementById('vCurTime').textContent = '00:00';
@@ -1764,7 +1768,7 @@
             if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         }
 
-        function previewImage(imagePath, imageName) {
+        function previewImage(imagePath, imageName, mtime) {
             const imagePreview = document.getElementById('imagePreview');
             const modal = document.getElementById('imageModal');
             const imageTitle = document.getElementById('imageTitle');
@@ -1773,7 +1777,7 @@
             closeVideoModal();
 
             imageTitle.textContent = imageName;
-            imagePreview.src = `/api/file?path=${encodeURIComponent(imagePath)}`;
+            imagePreview.src = `/api/file?path=${encodeURIComponent(imagePath)}&v=${mtime || ''}`;
             imagePreview.onerror = function() {
                 console.error('图片加载失败:', imagePath);
             };
@@ -1956,7 +1960,7 @@
                     hideContextMenu();
                     const action = item.dataset.action;
                     if (action === 'open') {
-                        previewFile(filePath, fileName, isImage, isVideo);
+                        previewFile(filePath, fileName, isImage, isVideo, fileItem.dataset.mtime);
                     } else if (action === 'fav') {
                         addToCollection(filePath);
                     } else if (action === 'move' || action === 'copy') {
@@ -2182,7 +2186,7 @@
 
                 let preview;
                 if (f.is_image) {
-                    preview = `<img src="/api/file?path=${encodeURIComponent(f.path)}" loading="lazy" alt="">`;
+                    preview = `<img src="/api/file?path=${encodeURIComponent(f.path)}&v=${f.mtime || ''}" loading="lazy" alt="">`;
                 } else if (f.is_video) {
                     preview = '<div class="file-preview-icon">⏳</div>';
                 } else if (isArchiveFile(f.name)) {
@@ -2198,6 +2202,7 @@
                 return `
                 <div class="coll-card"
                      data-path="${safePath}" data-rel-path="${safeRel}" data-name="${safeName}"
+                     data-mtime="${f.mtime || ''}"
                      data-is-image="${f.is_image}" data-is-video="${f.is_video}">
                     <div class="coll-preview file-preview" title="双击预览">${preview}</div>
                     <div class="coll-name" title="${safeName}">${f.name}</div>
@@ -2214,7 +2219,7 @@
             files.forEach(f => {
                 if (!f.is_video) return;
                 const card = Array.from(grid.children).find(c => c.dataset.path === f.path);
-                if (card) loadVideoPreview(f.path, card);
+                if (card) loadVideoPreview(f.path, card, f.mtime);
             });
         }
 
@@ -2658,7 +2663,8 @@
                 if (fileItem && !fileItem.classList.contains('folder-item')) {
                     previewFile(fileItem.dataset.filePath, fileItem.dataset.fileName,
                                 fileItem.dataset.isImage === 'true',
-                                fileItem.dataset.isVideo === 'true');
+                                fileItem.dataset.isVideo === 'true',
+                                fileItem.dataset.mtime);
                 }
             });
 
@@ -2706,7 +2712,8 @@
                 if (card && !e.target.closest('button')) {
                     previewFile(card.dataset.path, card.dataset.name,
                                 card.dataset.isImage === 'true',
-                                card.dataset.isVideo === 'true');
+                                card.dataset.isVideo === 'true',
+                                card.dataset.mtime);
                 }
             });
             collGrid.addEventListener('click', (e) => {

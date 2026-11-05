@@ -8,12 +8,16 @@ import numpy as np
 from PIL import Image
 import io
 import base64
+import subprocess
+import hashlib
 
 app = Flask(__name__)
 
 # 配置 - 修改为您实际的媒体文件目录
 BASE_DIR = "/home/lcx/files/DSM/问题分析/261103海外误报/lcx_flase"
 OUTPIUT_DIR = "/home/lcx/Project/flask_show/out"
+# 转码缓存目录（浏览器播不了的编码统一转成 H.264 MP4 后缓存于此）
+VIDEO_CACHE_DIR = Path(OUTPIUT_DIR) / 'video_cache'
 SUPPORTED_IMAGE_FORMATS = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'}
 SUPPORTED_VIDEO_FORMATS = {'.mp4', '.avi', '.mkv', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.3gp'}
 
@@ -136,6 +140,40 @@ def safe_relative_path(file_path, base_dir):
         # 如果不在基础目录内，返回None
         return None
 
+def resolve_media_path(file_path):
+    """解码URL编码并做安全检查，返回媒体文件的绝对Path（非法时返回None）"""
+    import urllib.parse
+    file_path = urllib.parse.unquote(file_path)
+    file_path = file_path.replace('\n', '').replace('\r', '')
+
+    abs_path = Path(BASE_DIR) / file_path
+    base_path = Path(BASE_DIR).resolve()
+    abs_path_resolved = abs_path.resolve()
+
+    if not str(abs_path_resolved).startswith(str(base_path)):
+        print(f"安全警告: 尝试访问基础目录外的文件: {abs_path_resolved}")
+        return None
+    return abs_path
+
+def probe_video_codec(abs_path):
+    """用ffprobe查询视频轨编码和像素格式，失败时返回None"""
+    try:
+        result = subprocess.run(
+            ['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+             '-show_entries', 'stream=codec_name,pix_fmt',
+             '-of', 'csv=p=0', str(abs_path)],
+            capture_output=True, text=True, timeout=30
+        )
+        if result.returncode != 0:
+            return None
+        parts = [p.strip() for p in result.stdout.strip().split(',')]
+        codec = parts[0] if parts else ''
+        pix_fmt = parts[1] if len(parts) > 1 else ''
+        return codec, pix_fmt
+    except Exception as e:
+        print(f"ffprobe 查询失败 {abs_path}: {e}")
+        return None
+
 @app.route('/')
 def index():
     print("访问主页面")
@@ -219,9 +257,77 @@ def api_file(file_path):
             return jsonify({'success': False, 'error': 'File not found'})
         
         return send_file(str(abs_path))
-        
+
     except Exception as e:
         print(f"文件访问错误: {e}")
+        return jsonify({'success': False, 'error': str(e)})
+
+@app.route('/api/video_stream/<path:file_path>')
+def api_video_stream(file_path):
+    """视频播放专用接口：把浏览器不支持的编码转码为 H.264 MP4 后返回
+
+    浏览器 <video> 只能解 H.264/VP8/VP9/AV1，而本目录的源文件多为
+    MPEG-4 Part 2、AVI 容器或带 PCM A-law 音频，直接送原始文件无法播放。
+    转码结果按「源文件路径+修改时间」缓存到 VIDEO_CACHE_DIR，
+    二次播放直接走缓存；已符合 H.264+yuv420p 的视频只重编码音频，视频流复制。
+    缓存文件通过 send_file 返回，自带 Range 支持，进度条可以拖动。
+    """
+    abs_path = resolve_media_path(file_path)
+    if abs_path is None:
+        return jsonify({'success': False, 'error': 'Access denied'})
+    if not abs_path.exists():
+        return jsonify({'success': False, 'error': 'File not found'})
+
+    try:
+        cache_key = hashlib.sha256(
+            f"{abs_path}:{abs_path.stat().st_mtime_ns}".encode('utf-8')
+        ).hexdigest()[:32]
+        cache_file = VIDEO_CACHE_DIR / f"{abs_path.stem[:50]}_{cache_key}.mp4"
+
+        if not cache_file.exists():
+            VIDEO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            # 临时文件带上pid，避免并发请求互相同名文件
+            tmp_file = cache_file.with_name(f"{cache_file.stem}.tmp{os.getpid()}.mp4")
+
+            codec_info = probe_video_codec(abs_path)
+            if codec_info and codec_info[0] == 'h264' and codec_info[1] == 'yuv420p':
+                video_args = ['-c:v', 'copy']
+            else:
+                video_args = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
+                              '-pix_fmt', 'yuv420p']
+
+            cmd = [
+                'ffmpeg', '-y', '-v', 'error', '-i', str(abs_path),
+                '-map', '0:v:0', '-map', '0:a:0?',
+                *video_args,
+                '-c:a', 'aac', '-b:a', '64k',
+                '-avoid_negative_ts', 'make_zero',
+                '-movflags', '+faststart',
+                '-f', 'mp4', str(tmp_file),
+            ]
+
+            print(f"开始转码: {abs_path} -> {cache_file.name}")
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+
+            if result.returncode != 0 or not tmp_file.exists():
+                err = result.stderr.strip()[-300:] if result.stderr else '未知错误'
+                print(f"转码失败 {abs_path}: {err}")
+                if tmp_file.exists():
+                    tmp_file.unlink()
+                return jsonify({'success': False, 'error': f'转码失败: {err}'})
+
+            tmp_file.replace(cache_file)
+            print(f"转码完成: {abs_path}")
+
+        response = send_file(str(cache_file), mimetype='video/mp4')
+        response.headers['Cache-Control'] = 'public, max-age=86400'
+        return response
+
+    except subprocess.TimeoutExpired:
+        print(f"转码超时: {abs_path}")
+        return jsonify({'success': False, 'error': '转码超时（文件过大）'})
+    except Exception as e:
+        print(f"视频转码错误: {e}")
         return jsonify({'success': False, 'error': str(e)})
 
 @app.route('/api/move_files', methods=['POST'])

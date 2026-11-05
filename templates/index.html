@@ -1168,54 +1168,39 @@
             const videoPlayer = document.getElementById('videoPlayer');
             const modal = document.getElementById('videoModal');
             const videoTitle = document.getElementById('videoTitle');
-            
+
             // 清理路径
             const cleanVideoPath = videoPath.replace(/\n/g, '').replace(/\r/g, '');
-            
-            // 设置视频标题
-            videoTitle.textContent = videoName;
-            
-            // 清除之前的源
-            videoPlayer.innerHTML = '';
-            
-            // 创建新的源元素 - 使用实际视频文件
-            const source = document.createElement('source');
             const encodedPath = encodeURIComponent(cleanVideoPath);
-            source.src = `/api/file/${encodedPath}`;
-            
+
+            // 服务器会把视频统一转码为 H.264 MP4，首次打开需要等待转码
+            videoTitle.textContent = `${videoName}（首次播放需转码，请稍候…）`;
+
+            // 清除之前的源，直接设置 src（这样错误事件会触发在 video 元素上）
+            videoPlayer.innerHTML = '';
+            videoPlayer.src = `/api/video_stream/${encodedPath}`;
+
             console.log('视频路径:', cleanVideoPath);
-            console.log('编码后路径:', encodedPath);
-            console.log('完整URL:', source.src);
-            
-            // 根据文件扩展名设置类型
-            const ext = cleanVideoPath.split('.').pop().toLowerCase();
-            const mimeTypes = {
-                'mp4': 'video/mp4',
-                'avi': 'video/x-msvideo',
-                'mkv': 'video/x-matroska',
-                'mov': 'video/quicktime',
-                'wmv': 'video/x-ms-wmv',
-                'flv': 'video/x-flv',
-                'webm': 'video/webm',
-                'm4v': 'video/mp4',
-                '3gp': 'video/3gpp'
-            };
-            
-            source.type = mimeTypes[ext] || 'video/mp4';
-            videoPlayer.appendChild(source);
-            
+            console.log('转码播放URL:', videoPlayer.src);
+
             // 显示模态框
             modal.style.display = 'block';
-            
+
             // 加载并播放视频
             videoPlayer.load();
-            
+
+            // 加载成功后恢复正常标题
+            videoPlayer.onloadeddata = function() {
+                videoTitle.textContent = videoName;
+            };
+
             // 添加错误处理
             videoPlayer.onerror = function() {
                 console.error('视频加载错误:', videoPlayer.error);
-                alert('视频加载失败，请检查文件路径: ' + cleanVideoPath);
+                videoTitle.textContent = videoName;
+                alert('视频加载失败（可能转码出错，请查看服务器日志）: ' + cleanVideoPath);
             };
-            
+
             // 尝试播放，但忽略自动播放错误
             videoPlayer.play().catch(e => {
                 console.log('自动播放被阻止，用户需要手动点击播放:', e);
@@ -1248,10 +1233,12 @@
         function closeVideoModal() {
             const modal = document.getElementById('videoModal');
             const videoPlayer = document.getElementById('videoPlayer');
-            
+
             modal.style.display = 'none';
             videoPlayer.pause();
-            videoPlayer.currentTime = 0;
+            // 移除src并load，中断仍在进行的加载/转码请求
+            videoPlayer.removeAttribute('src');
+            videoPlayer.load();
         }
         
         // 关闭图片模态框

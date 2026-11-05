@@ -112,6 +112,63 @@
             gap: 8px;
         }
 
+        /* 根目录选择栏 */
+        .root-bar {
+            margin-bottom: 12px;
+            flex-shrink: 0;
+        }
+
+        .root-display {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 10px;
+            border: 1px solid #b8c4d0;
+            border-radius: 4px;
+            background: #f8f9fa;
+            cursor: pointer;
+            font-size: 13px;
+            color: #333;
+            overflow: hidden;
+        }
+
+        .root-display:hover {
+            background: #e9ecef;
+            border-color: #007bff;
+        }
+
+        .root-display .root-text {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            direction: rtl;   /* 路径过长时优先显示末尾 */
+            text-align: left;
+        }
+
+        .root-display .root-change-btn {
+            color: #007bff;
+            font-size: 12px;
+            flex-shrink: 0;
+        }
+
+        .picker-item {
+            padding: 7px 12px;
+            cursor: pointer;
+            font-size: 13px;
+            border-bottom: 1px solid #f0f0f0;
+            color: #333;
+        }
+
+        .picker-item:hover { background: #e3f2fd; }
+
+        .picker-empty {
+            padding: 16px;
+            color: #999;
+            font-size: 12px;
+            text-align: center;
+        }
+
         /* 文件区域样式 */
         .file-area {
             flex: 1;
@@ -641,7 +698,15 @@
         <!-- 目录树 -->
         <div class="directory-tree">
             <div class="directory-tree-header">
-                <h2>文件系统</h2>
+                <h2>文件浏览器</h2>
+            </div>
+            <!-- 根目录选择：点击弹窗选择，替代写死的 BASE_DIR -->
+            <div class="root-bar">
+                <div class="root-display" id="rootDisplay" onclick="openRootPicker()">
+                    <span>📁</span>
+                    <span class="root-text" id="rootDisplayText">/</span>
+                    <span class="root-change-btn">切换</span>
+                </div>
             </div>
             <div class="tree-container" id="directoryTree">
                 <div class="loading">加载中...</div>
@@ -771,6 +836,30 @@
         </div>
     </div>
 
+    <!-- 根目录选择器 -->
+    <div class="modal" id="rootPickerModal">
+        <div class="modal-content" style="min-width: 520px;">
+            <div class="modal-header">
+                <h3>选择根目录</h3>
+                <span class="close" onclick="closeRootPicker()">&times;</span>
+            </div>
+            <div class="form-group">
+                <label class="form-label">直接输入路径（回车跳转，可从历史中选择）:</label>
+                <input type="text" class="form-input" id="rootPickerInput" list="rootHistoryList" placeholder="/home/lcx/...">
+                <datalist id="rootHistoryList"></datalist>
+            </div>
+            <div style="margin-bottom: 8px; font-size: 13px; color: #666; word-break: break-all;">
+                当前浏览: <b id="rootPickerCurrent">/</b>
+            </div>
+            <div id="rootPickerList" style="max-height: 320px; overflow-y: auto; border: 1px solid #ddd; border-radius: 4px; min-height: 120px;"></div>
+            <div class="form-actions">
+                <button class="btn" style="background:#6c757d;color:#fff;" onclick="pickerGoParent()">上一级</button>
+                <button class="btn btn-primary" onclick="confirmRoot()">选定此目录</button>
+                <button class="btn" style="background:#6c757d;color:#fff;" onclick="closeRootPicker()">取消</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 右键菜单 -->
     <div class="context-menu" id="contextMenu"></div>
 
@@ -778,12 +867,21 @@
         // ================= 全局状态 =================
         let selectedFiles = new Set();
         let currentDirectory = '';   // 当前目录的绝对路径，'' 表示未选择
+        let rootDirectory = '';      // 当前根目录（网页选择，替代写死的 BASE_DIR）
         let currentPage = 1;
         let currentPageSize = 16;
         let totalPages = 1;
         let totalCount = 0;
         let recursiveListing = true;
         const SELECTED_FILES_KEY = 'selected_media_files';
+        const ROOT_DIR_KEY = 'media_browser_root';
+        const ROOT_HISTORY_KEY = 'media_browser_root_history';
+        // 没有保存过根目录时依次尝试这些默认值
+        const DEFAULT_ROOTS = [
+            '/home/lcx/files/DSM/问题分析/261103海外误报/lcx_flase',
+            '/home/lcx',
+            '/'
+        ];
 
         function loadSelectedFiles() {
             const saved = localStorage.getItem(SELECTED_FILES_KEY);
@@ -896,9 +994,162 @@
         async function initTree() {
             const container = document.getElementById('directoryTree');
             container.innerHTML = '';
-            const rootItem = createTreeItem('📁 /（根目录）', '/', true);
+            const rootLabel = rootDirectory === '/' ? '📁 /（根目录）' : `📁 ${rootDirectory.split('/').filter(Boolean).pop() || '/'}`;
+            const rootItem = createTreeItem(rootLabel, rootDirectory, true);
             container.appendChild(rootItem);
-            await expandTreeItem(rootItem, '/');
+            await expandTreeItem(rootItem, rootDirectory);
+        }
+
+        // ================= 根目录选择 =================
+        function rootLabelOf(path) {
+            if (path === '/') return '/';
+            return path.split('/').filter(Boolean).pop() || '/';
+        }
+
+        function getRootHistory() {
+            try {
+                const v = JSON.parse(localStorage.getItem(ROOT_HISTORY_KEY));
+                return Array.isArray(v) ? v : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function addRootHistory(path) {
+            let history = getRootHistory().filter(x => x !== path);
+            history.unshift(path);
+            localStorage.setItem(ROOT_HISTORY_KEY, JSON.stringify(history.slice(0, 8)));
+        }
+
+        function renderRootBar() {
+            document.getElementById('rootDisplayText').textContent = rootDirectory;
+            document.getElementById('rootDisplay').title = `根目录: ${rootDirectory}（点击切换）`;
+        }
+
+        async function checkDirUsable(path) {
+            try {
+                const response = await fetch(`/api/subdirs?path=${encodeURIComponent(path)}`);
+                const data = await response.json();
+                return data.success ? true : (data.error || '目录不可用');
+            } catch (e) {
+                return e.message;
+            }
+        }
+
+        async function initRoot() {
+            // 优先使用上次选择的根目录，否则依次尝试默认值
+            const candidates = [];
+            const saved = localStorage.getItem(ROOT_DIR_KEY);
+            if (saved && saved.startsWith('/')) candidates.push(saved);
+            candidates.push(...DEFAULT_ROOTS);
+
+            for (const candidate of candidates) {
+                const usable = await checkDirUsable(candidate);
+                if (usable === true) {
+                    rootDirectory = candidate;
+                    break;
+                }
+            }
+            if (!rootDirectory) rootDirectory = '/';
+
+            renderRootBar();
+            await initTree();
+            selectDirectoryByPath(rootDirectory);
+        }
+
+        async function applyRoot(path) {
+            path = (path || '').trim();
+            if (!path.startsWith('/')) {
+                alert('请输入以 / 开头的绝对路径');
+                return false;
+            }
+            const usable = await checkDirUsable(path);
+            if (usable !== true) {
+                alert(`无法使用该目录: ${usable}`);
+                return false;
+            }
+            rootDirectory = path;
+            localStorage.setItem(ROOT_DIR_KEY, path);
+            addRootHistory(path);
+            renderRootBar();
+            await initTree();
+            selectDirectoryByPath(rootDirectory);
+            return true;
+        }
+
+        // ---- 根目录选择弹窗 ----
+        let pickerCurrent = '/';
+
+        function openRootPicker() {
+            pickerCurrent = rootDirectory || '/';
+            const input = document.getElementById('rootPickerInput');
+            input.value = pickerCurrent;
+            const datalist = document.getElementById('rootHistoryList');
+            datalist.innerHTML = getRootHistory()
+                .map(p => `<option value="${p.replace(/"/g, '&quot;')}">`).join('');
+            document.getElementById('rootPickerModal').style.display = 'block';
+            loadPickerList();
+            input.focus();
+        }
+
+        function closeRootPicker() {
+            document.getElementById('rootPickerModal').style.display = 'none';
+        }
+
+        async function loadPickerList() {
+            const list = document.getElementById('rootPickerList');
+            document.getElementById('rootPickerCurrent').textContent = pickerCurrent;
+            list.innerHTML = '<div class="picker-empty">加载中...</div>';
+            try {
+                const response = await fetch(`/api/subdirs?path=${encodeURIComponent(pickerCurrent)}`);
+                const data = await response.json();
+                if (!data.success) {
+                    list.innerHTML = `<div class="picker-empty">${data.error}</div>`;
+                    return;
+                }
+                if (data.data.length === 0) {
+                    list.innerHTML = '<div class="picker-empty">（没有子目录）</div>';
+                    return;
+                }
+                list.innerHTML = '';
+                data.data.forEach(dir => {
+                    const row = document.createElement('div');
+                    row.className = 'picker-item';
+                    row.textContent = '📁 ' + dir.name;
+                    row.title = dir.path;
+                    row.addEventListener('click', () => {
+                        pickerCurrent = dir.path;
+                        document.getElementById('rootPickerInput').value = dir.path;
+                        loadPickerList();
+                    });
+                    list.appendChild(row);
+                });
+            } catch (e) {
+                list.innerHTML = `<div class="picker-empty">${e.message}</div>`;
+            }
+        }
+
+        function pickerGoParent() {
+            if (pickerCurrent === '/') return;
+            pickerCurrent = pickerCurrent.replace(/\/[^/]*$/, '') || '/';
+            document.getElementById('rootPickerInput').value = pickerCurrent;
+            loadPickerList();
+        }
+
+        async function pickerInputGo() {
+            const value = document.getElementById('rootPickerInput').value.trim();
+            if (!value.startsWith('/')) {
+                alert('请输入以 / 开头的绝对路径');
+                return;
+            }
+            pickerCurrent = value;
+            await loadPickerList();
+        }
+
+        async function confirmRoot() {
+            if (await applyRoot(pickerCurrent)) {
+                closeRootPicker();
+            }
         }
 
         // ================= 选中目录与面包屑 =================
@@ -917,21 +1168,41 @@
             const breadcrumbElement = document.getElementById('breadcrumb');
             const breadcrumbLinks = document.getElementById('breadcrumbLinks');
 
-            const parts = path === '/' ? [] : path.split('/').filter(p => p);
-            if (parts.length === 0) {
+            // 面包屑相对根目录显示：根目录名 / 子目录 / ...
+            let segments = [];
+            const rootPrefix = rootDirectory === '/' ? '' : rootDirectory;
+            if (path === rootDirectory) {
+                segments = [];
+            } else if (rootPrefix && path.startsWith(rootPrefix + '/')) {
+                let cumulative = rootDirectory;
+                path.slice(rootPrefix.length + 1).split('/').filter(Boolean).forEach(part => {
+                    cumulative += '/' + part;
+                    segments.push({ label: part, path: cumulative });
+                });
+            } else {
+                // 根外的路径（一般不会出现），退化为绝对路径显示
+                let cumulative = '';
+                path.split('/').filter(Boolean).forEach(part => {
+                    cumulative += '/' + part;
+                    segments.push({ label: part, path: cumulative });
+                });
+            }
+
+            if (segments.length === 0) {
                 breadcrumbElement.style.display = 'none';
                 return;
             }
             breadcrumbElement.style.display = 'block';
 
-            let html = `<a href="javascript:void(0)" onclick="selectDirectoryByPath('/')" style="color: #666; text-decoration: none;">/</a> / `;
-            let cumulative = '';
-            parts.forEach((part, index) => {
-                cumulative += '/' + part;
-                if (index === parts.length - 1) {
-                    html += `<span style="color: #007bff; font-weight: bold;">${part}</span>`;
+            const rootLabel = rootLabelOf(rootDirectory);
+            const rootJsPath = rootDirectory.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            let html = `<a href="javascript:void(0)" title="${rootDirectory.replace(/"/g, '&quot;')}" onclick="selectDirectoryByPath('${rootJsPath}')" style="color: #666; text-decoration: none;">${rootLabel}</a> / `;
+            segments.forEach((seg, index) => {
+                const jsPath = seg.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                if (index === segments.length - 1) {
+                    html += `<span style="color: #007bff; font-weight: bold;">${seg.label}</span>`;
                 } else {
-                    html += `<a href="javascript:void(0)" onclick="selectDirectoryByPath('${cumulative.replace(/'/g, "\\'")}')" style="color: #666; text-decoration: none;">${part}</a> / `;
+                    html += `<a href="javascript:void(0)" onclick="selectDirectoryByPath('${jsPath}')" style="color: #666; text-decoration: none;">${seg.label}</a> / `;
                 }
             });
             breadcrumbLinks.innerHTML = html;
@@ -1617,7 +1888,7 @@
         // ================= 初始化 =================
         document.addEventListener('DOMContentLoaded', function() {
             loadSelectedFiles();
-            initTree();
+            initRoot();
             initVideoControls();
 
             const fileGrid = document.getElementById('fileGrid');
@@ -1669,14 +1940,23 @@
 
             uploadInput.addEventListener('change', () => uploadFiles(uploadInput));
 
+            // 根目录选择弹窗：输入框回车跳转
+            document.getElementById('rootPickerInput').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    pickerInputGo();
+                }
+            });
+
             // 点击模态框外部关闭
             window.addEventListener('click', function(event) {
-                const modals = ['imageModal', 'createDirectoryModal'];
+                const modals = ['imageModal', 'createDirectoryModal', 'rootPickerModal'];
                 modals.forEach(modalId => {
                     const modal = document.getElementById(modalId);
                     if (event.target === modal) {
                         if (modalId === 'imageModal') closeImageModal();
                         if (modalId === 'createDirectoryModal') closeCreateDirectoryDialog();
+                        if (modalId === 'rootPickerModal') closeRootPicker();
                     }
                 });
             });

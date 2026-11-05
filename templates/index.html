@@ -243,6 +243,30 @@
             margin-top: auto;
         }
 
+        /* 收藏徽标（主列表卡片右上角） */
+        .fav-badge {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            background: #f0ad4e;
+            color: #fff;
+            font-size: 10px;
+            padding: 2px 7px;
+            border-radius: 10px;
+            z-index: 2;
+            max-width: 85%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            pointer-events: none;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+
+        /* 视频/图片预览弹窗要盖在收藏页等页面上层 */
+        #videoModal, #imageModal {
+            z-index: 1100;
+        }
+
         /* 文件区域样式 */
         .file-area {
             flex: 1;
@@ -985,7 +1009,7 @@
                 <textarea class="form-input" id="favNoteInput" rows="3" placeholder="备注收藏原因…"></textarea>
             </div>
             <div class="form-actions">
-                <button class="btn btn-primary" onclick="confirmAddToCollection()">收藏（复制一份）</button>
+                <button class="btn btn-primary" id="favConfirmBtn" onclick="confirmAddToCollection()">收藏（复制一份）</button>
                 <button class="btn" style="background:#6c757d;color:#fff;" onclick="closeFavGroup()">取消</button>
             </div>
         </div>
@@ -1579,12 +1603,17 @@
                     ? `<div class="file-subdir" title="${safeFilePath}">${file.rel_dir}/</div>`
                     : '';
 
+                const favBadge = file.fav_group
+                    ? `<div class="fav-badge" title="已收藏到分组：${file.fav_group.replace(/"/g, '&quot;')}">⭐ ${file.fav_group.replace(/</g, '&lt;')}</div>`
+                    : '';
+
                 return `
                 <div class="file-item"
                     data-file-path="${safeFilePath}"
                     data-file-name="${safeFileName}"
                     data-is-image="${file.is_image}"
                     data-is-video="${file.is_video}">
+                    ${favBadge}
                     <input type="checkbox" class="file-checkbox" data-file-path="${safeFilePath}">
                     <div class="file-preview">${previewContent}</div>
                     <div class="file-info">
@@ -2094,6 +2123,8 @@
 
         function closeCollection() {
             document.getElementById('collectionModal').style.display = 'none';
+            // 收藏可能已变化，刷新主列表的 ⭐ 徽标
+            if (currentDirectory) loadFiles();
         }
 
         async function loadCollectionGroups() {
@@ -2168,7 +2199,7 @@
                 <div class="coll-card"
                      data-path="${safePath}" data-rel-path="${safeRel}" data-name="${safeName}"
                      data-is-image="${f.is_image}" data-is-video="${f.is_video}">
-                    <div class="coll-preview" title="双击预览">${preview}</div>
+                    <div class="coll-preview file-preview" title="双击预览">${preview}</div>
                     <div class="coll-name" title="${safeName}">${f.name}</div>
                     ${noteHtml}
                     <div class="coll-actions">
@@ -2240,23 +2271,39 @@
             favTargetPath = filePath;
             document.getElementById('favNoteInput').value = '';
             document.getElementById('favNewGroupInput').value = '';
-            document.getElementById('favGroupTitle').textContent = `收藏到分组：${filePath.split('/').pop()}`;
+            const fileName = filePath.split('/').pop();
 
             const select = document.getElementById('favGroupSelect');
             select.innerHTML = '<option value="">加载中...</option>';
             document.getElementById('favGroupModal').style.display = 'block';
-            try {
-                const response = await fetch('/api/collection/groups');
-                const data = await response.json();
-                if (data.success && data.data.length > 0) {
-                    select.innerHTML = data.data.map(g =>
-                        `<option value="${escapeHtml(g.name)}">${escapeHtml(g.name)}（${g.count} 个）</option>`).join('');
-                } else {
-                    select.innerHTML = '<option value="">（还没有分组，请在下方输入新分组名）</option>';
-                }
-            } catch (e) {
-                select.innerHTML = '<option value="">（分组加载失败，可输入新分组名）</option>';
+
+            // 并行取分组列表和当前收藏状态（已收藏时预选分组、预填小记）
+            let status = null;
+            const [groupsRes, statusRes] = await Promise.all([
+                fetch('/api/collection/groups').then(r => r.json()).catch(() => null),
+                fetch(`/api/collection/status?path=${encodeURIComponent(filePath)}`).then(r => r.json()).catch(() => null)
+            ]);
+
+            if (statusRes && statusRes.success && statusRes.favorited) {
+                status = statusRes;
+                document.getElementById('favGroupTitle').innerHTML =
+                    `收藏：${escapeHtml(fileName)}<span style="color:#f0ad4e;font-size:12px;">（已收藏到 ⭐${escapeHtml(status.group)}）</span>`;
+                document.getElementById('favNoteInput').value = status.note || '';
+            } else {
+                document.getElementById('favGroupTitle').textContent = `收藏到分组：${fileName}`;
             }
+
+            if (groupsRes && groupsRes.success && groupsRes.data.length > 0) {
+                select.innerHTML = groupsRes.data.map(g =>
+                    `<option value="${escapeHtml(g.name)}">${escapeHtml(g.name)}（${g.count} 个）</option>`).join('');
+                if (status) select.value = status.group;
+            } else {
+                select.innerHTML = '<option value="">（还没有分组，请在下方输入新分组名）</option>';
+            }
+
+            document.getElementById('favConfirmBtn').textContent = status
+                ? '更新收藏（换分组则移动）'
+                : '收藏（复制一份）';
         }
 
         function closeFavGroup() {
@@ -2280,6 +2327,7 @@
                 if (data.success) {
                     alert(data.message);
                     closeFavGroup();
+                    loadFiles();  // 刷新卡片上的 ⭐ 徽标
                 } else {
                     alert('收藏失败: ' + data.error);
                 }

@@ -161,6 +161,53 @@ def save_collection_notes(notes):
         json.dumps(notes, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
+COLLECTION_INDEX_FILE = COLLECTION_DIR / '_index.json'
+
+
+def load_collection_index():
+    try:
+        return json.loads(COLLECTION_INDEX_FILE.read_text(encoding='utf-8'))
+    except Exception:
+        return {}
+
+
+def save_collection_index(index):
+    COLLECTION_DIR.mkdir(parents=True, exist_ok=True)
+    COLLECTION_INDEX_FILE.write_text(
+        json.dumps(index, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
+def find_collection_entry(source_path):
+    """查找源文件对应的收藏项，返回 (rel_path, group) 或 None。
+    优先精确索引（源绝对路径 -> 收藏副本）；对索引产生之前的旧收藏，
+    回退为按文件名在各分组中匹配，命中后写入索引。"""
+    if not COLLECTION_DIR.is_dir():
+        return None
+    src = str(source_path)
+    index = load_collection_index()
+    rel = index.get(src)
+    if rel:
+        if (COLLECTION_DIR / rel).is_file():
+            return rel, rel.split('/', 1)[0]
+        # 索引指向的副本已不存在，清掉脏数据
+        index.pop(src, None)
+        save_collection_index(index)
+
+    name = Path(source_path).name
+    try:
+        group_dirs = [d for d in COLLECTION_DIR.iterdir() if d.is_dir()]
+    except OSError:
+        return None
+    for gdir in group_dirs:
+        candidate = gdir / name
+        if candidate.is_file():
+            rel = f"{gdir.name}/{name}"
+            index[src] = rel
+            save_collection_index(index)
+            return rel, gdir.name
+    return None
+
+
 def sanitize_dir_name(name):
     return "".join(c for c in (name or '').strip() if c not in r'<>:"/\|?*').strip()
 
@@ -256,6 +303,11 @@ def api_files():
         total_count = len(all_files)
         start_idx = (page - 1) * page_size
         paginated_files = all_files[start_idx:start_idx + page_size]
+
+        # 标注收藏状态（卡片上显示 ⭐ 分组徽标用）
+        for f in paginated_files:
+            entry = find_collection_entry(Path(f['path']))
+            f['fav_group'] = entry[1] if entry else None
 
         pagination = {
             'page': page,
@@ -590,10 +642,12 @@ def api_collection_delete_group():
         if not group_dir.is_dir():
             return jsonify({'success': False, 'error': '分组不存在'})
         shutil.rmtree(group_dir)
-        # 清理该分组下所有小记
+        # 清理该分组下所有小记和收藏索引
         prefix = name + '/'
         notes = {k: v for k, v in load_collection_notes().items() if not k.startswith(prefix)}
         save_collection_notes(notes)
+        index = {k: v for k, v in load_collection_index().items() if not v.startswith(prefix)}
+        save_collection_index(index)
         return jsonify({'success': True, 'message': '分组已删除'})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)})
@@ -638,9 +692,30 @@ def api_collection_files():
         return jsonify({'success': False, 'error': str(e)})
 
 
+@app.route('/api/collection/status')
+def api_collection_status():
+    """查询源文件的收藏状态：是否已收藏、所在分组、小记"""
+    try:
+        src = resolve_request_path(request.args.get('path', ''))
+        if src is None or not src.is_file():
+            return jsonify({'success': False, 'error': '文件不存在'})
+        entry = find_collection_entry(src)
+        if not entry:
+            return jsonify({'success': True, 'favorited': False})
+        rel, group = entry
+        note = load_collection_notes().get(rel, '')
+        return jsonify({'success': True, 'favorited': True, 'group': group,
+                        'rel_path': rel, 'note': note})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+
 @app.route('/api/collection/add', methods=['POST'])
 def api_collection_add():
-    """收藏文件：复制一份到分组目录，可附带小记"""
+    """收藏/更新收藏：
+    - 未收藏过：复制一份到分组目录并记录小记
+    - 已收藏且分组不变：仅更新小记（不重复复制）
+    - 已收藏且换了分组：把收藏副本移动到新分组（小记跟随）"""
     try:
         data = request.get_json()
         src = resolve_request_path(data.get('path', ''))
@@ -654,14 +729,39 @@ def api_collection_add():
 
         group_dir = COLLECTION_DIR / group
         group_dir.mkdir(parents=True, exist_ok=True)
+        notes = load_collection_notes()
+        index = load_collection_index()
+        entry = find_collection_entry(src)
+
+        if entry:
+            old_rel, old_group = entry
+            old_file = COLLECTION_DIR / old_rel
+            if old_group == group:
+                notes[old_rel] = note
+                save_collection_notes(notes)
+                return jsonify({'success': True,
+                                'message': f'已在分组 {group}，小记已更新',
+                                'rel_path': old_rel})
+            # 换分组：移动副本和小记
+            dest = unique_path(group_dir / src.name)
+            shutil.move(str(old_file), str(dest))
+            new_rel = f"{group}/{dest.name}"
+            notes.pop(old_rel, None)
+            notes[new_rel] = note
+            save_collection_notes(notes)
+            index[str(src)] = new_rel
+            save_collection_index(index)
+            return jsonify({'success': True,
+                            'message': f'收藏已从 {old_group} 移动到 {group}',
+                            'rel_path': new_rel})
+
         dest = unique_path(group_dir / src.name)
         shutil.copy2(str(src), str(dest))
-
         rel = f"{group}/{dest.name}"
-        notes = load_collection_notes()
         notes[rel] = note
         save_collection_notes(notes)
-
+        index[str(src)] = rel
+        save_collection_index(index)
         return jsonify({'success': True, 'message': f'已收藏到 {group}', 'rel_path': rel})
     except Exception as e:
         print(f"收藏错误: {e}")
@@ -701,6 +801,9 @@ def api_collection_remove_file():
         notes = load_collection_notes()
         notes.pop(rel, None)
         save_collection_notes(notes)
+        index = load_collection_index()
+        index = {k: v for k, v in index.items() if v != rel}
+        save_collection_index(index)
         return jsonify({'success': True, 'message': '已移出收藏'})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)})

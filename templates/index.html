@@ -804,7 +804,7 @@
                 <button class="vc-btn" id="vMuteBtn" title="静音">🔊</button>
                 <input type="range" class="vc-vol" id="vVol" min="0" max="1" step="0.05" value="1">
                 <button class="vc-btn" id="vFullBtn" title="全屏">⛶</button>
-                <span class="vc-hint">空格 暂停 · ←→ 快退/快进5秒 · Esc 关闭</span>
+                <span class="vc-hint">空格 暂停 · ←→ 快退/快进5秒 · ↑↓ 上/下个 · Esc 关闭</span>
             </div>
         </div>
     </div>
@@ -819,6 +819,7 @@
             <div class="image-stage">
                 <img class="image-preview" id="imagePreview" alt="图片预览">
             </div>
+            <div style="background:#333;color:#aaa;font-size:11px;text-align:center;padding:5px;flex-shrink:0;">↑ / ↓ 切换上一个/下一个 · Esc 关闭</div>
         </div>
     </div>
 
@@ -1324,6 +1325,10 @@
         // 视频预览缩略图缓存
         const videoPreviewCache = new Map();
 
+        // 当前页可预览文件（图片+视频，按显示顺序），用于 ↑↓ 切换上一个/下一个
+        let previewableFiles = [];
+        let currentPreviewPath = '';
+
         async function loadVideoPreview(filePath, fileItem) {
             if (videoPreviewCache.has(filePath)) {
                 applyVideoPreview(fileItem, videoPreviewCache.get(filePath));
@@ -1374,6 +1379,7 @@
 
         function renderFiles(files, container, truncated, folders) {
             folders = folders || [];
+            previewableFiles = files.filter(f => f.is_image || f.is_video);
             if (files.length === 0 && folders.length === 0) {
                 container.innerHTML = recursiveListing
                     ? '<div class="empty-state">该目录及其子目录下没有媒体文件</div>'
@@ -1510,10 +1516,45 @@
             window.open(`/api/download?file=${encodeURIComponent(filePath)}`, '_blank');
         }
 
+        // ================= ↑↓ 切换上一个/下一个预览 =================
+        function openPreview(file) {
+            currentPreviewPath = file.path;
+            if (file.is_image) {
+                previewImage(file.path, file.name);
+            } else {
+                playVideo(file.path, file.name);
+            }
+        }
+
+        async function switchPreviewFile(direction) {
+            if (!previewableFiles.length) return;
+            const idx = previewableFiles.findIndex(f => f.path === currentPreviewPath);
+            const nextIdx = idx + direction;
+            let target = null;
+
+            if (nextIdx >= 0 && nextIdx < previewableFiles.length) {
+                target = previewableFiles[nextIdx];
+            } else if (nextIdx >= previewableFiles.length && currentPage < totalPages) {
+                // 当前页最后一个且还有下一页：翻页后取第一个
+                currentPage += 1;
+                await loadFiles();
+                if (previewableFiles.length) target = previewableFiles[0];
+            } else if (nextIdx < 0 && currentPage > 1) {
+                // 当前页第一个且还有上一页：翻页后取最后一个
+                currentPage -= 1;
+                await loadFiles();
+                if (previewableFiles.length) target = previewableFiles[previewableFiles.length - 1];
+            }
+            if (target) openPreview(target);
+        }
+
         function playVideo(videoPath, videoName) {
             const videoPlayer = document.getElementById('videoPlayer');
             const modal = document.getElementById('videoModal');
             const videoTitle = document.getElementById('videoTitle');
+
+            currentPreviewPath = videoPath;
+            closeImageModal();
 
             // 服务器会把视频统一转码为 H.264 MP4，首次打开需要等待转码
             videoTitle.textContent = `${videoName}（首次播放需转码，请稍候…）`;
@@ -1548,6 +1589,9 @@
             const imagePreview = document.getElementById('imagePreview');
             const modal = document.getElementById('imageModal');
             const imageTitle = document.getElementById('imageTitle');
+
+            currentPreviewPath = imagePath;
+            closeVideoModal();
 
             imageTitle.textContent = imageName;
             imagePreview.src = `/api/file?path=${encodeURIComponent(imagePath)}`;
@@ -1659,25 +1703,36 @@
                 }
             });
 
-            // 键盘控制：空格立即暂停/继续，方向键快进快退，Esc 关闭
+            // 键盘控制：空格立即暂停/继续，←→ 快进快退，↑↓ 切换上一个/下一个，Esc 关闭
+            // 注意：点击进度条/音量条后它们会获得焦点（range input），
+            // 不能因为是 input 就跳过，否则空格会失效——range 一并接管并阻止默认行为
             document.addEventListener('keydown', (e) => {
-                const modal = document.getElementById('videoModal');
-                if (modal.style.display !== 'block') return;
+                const videoOpen = document.getElementById('videoModal').style.display === 'block';
+                const imageOpen = document.getElementById('imageModal').style.display === 'block';
+                if (!videoOpen && !imageOpen) return;
 
                 const tag = (e.target.tagName || '').toLowerCase();
-                if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+                const isRange = e.target && e.target.type === 'range';
+                if ((tag === 'input' || tag === 'textarea' || tag === 'select') && !isRange) return;
 
-                if (e.code === 'Space') {
+                if (e.code === 'ArrowUp') {
+                    e.preventDefault();
+                    switchPreviewFile(-1);
+                } else if (e.code === 'ArrowDown') {
+                    e.preventDefault();
+                    switchPreviewFile(1);
+                } else if (videoOpen && e.code === 'Space') {
                     e.preventDefault();
                     toggleVideoPlay();
-                } else if (e.code === 'ArrowLeft') {
+                } else if (videoOpen && e.code === 'ArrowLeft') {
                     e.preventDefault();
                     seekVideo(-5);
-                } else if (e.code === 'ArrowRight') {
+                } else if (videoOpen && e.code === 'ArrowRight') {
                     e.preventDefault();
                     seekVideo(5);
                 } else if (e.code === 'Escape') {
-                    closeVideoModal();
+                    if (videoOpen) closeVideoModal();
+                    else closeImageModal();
                 }
             });
         }

@@ -72,7 +72,8 @@ def unique_path(path):
 
 
 def collect_media_files(dir_path, recursive):
-    """收集目录下的媒体文件；recursive 时包含子目录，rel_dir 为相对当前目录的子路径"""
+    """收集目录下的所有文件（不限媒体格式，带图片/视频标记）；
+    recursive 时包含子目录，rel_dir 为相对当前目录的子路径"""
     files = []
     truncated = False
 
@@ -103,10 +104,9 @@ def collect_media_files(dir_path, recursive):
             dirs.sort(key=str.casefold)
             rel_dir = '' if root == str(dir_path) else os.path.relpath(root, dir_path)
             for fname in sorted(names, key=str.casefold):
-                if is_image_file(fname) or is_video_file(fname):
-                    add(Path(root) / fname, rel_dir)
-                    if truncated:
-                        return files, truncated
+                add(Path(root) / fname, rel_dir)
+                if truncated:
+                    return files, truncated
     else:
         try:
             entries = list(dir_path.iterdir())
@@ -114,7 +114,7 @@ def collect_media_files(dir_path, recursive):
             entries = []
         for entry in sorted(entries, key=lambda x: x.name.casefold()):
             try:
-                if entry.is_file() and (is_image_file(entry.name) or is_video_file(entry.name)):
+                if entry.is_file():
                     add(entry, '')
             except OSError:
                 continue

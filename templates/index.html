@@ -720,17 +720,20 @@
         <!-- 文件区域 -->
         <div class="file-area">
             <div class="file-header">
-                <div style="min-width:0;">
-                    <h2 id="currentPath" style="word-break:break-all;">请选择目录</h2>
-                    <div class="breadcrumb" id="breadcrumb" style="margin-top: 5px; display: none;">
-                        <span>位置: </span>
-                        <span id="breadcrumbLinks"></span>
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                    <button class="btn" id="upDirBtn" onclick="goUpDirectory()" title="返回上一级" disabled style="padding:8px 14px;font-size:15px;flex-shrink:0;">↑</button>
+                    <div style="min-width:0;">
+                        <h2 id="currentPath" style="word-break:break-all;">请选择目录</h2>
+                        <div class="breadcrumb" id="breadcrumb" style="margin-top: 5px; display: none;">
+                            <span>位置: </span>
+                            <span id="breadcrumbLinks"></span>
+                        </div>
                     </div>
                 </div>
                 <div class="file-controls">
                     <div class="view-controls">
-                        <label class="recursive-toggle" title="列出所选目录及其所有子目录中的媒体文件">
-                            <input type="checkbox" id="recursiveToggle" checked onchange="toggleRecursive(this.checked)"> 含子目录
+                        <label class="recursive-toggle" title="列出所选目录及其所有子目录中的媒体文件（打开后不显示文件夹卡片）">
+                            <input type="checkbox" id="recursiveToggle" onchange="toggleRecursive(this.checked)"> 含子目录
                         </label>
                         <select class="view-selector" id="viewSelector" onchange="changeViewMode(this.value)">
                             <option value="large">超大图标</option>
@@ -769,7 +772,8 @@
                     </div>
                 </div>
 
-                <div class="action-buttons">
+                <div class="action-buttons" style="display:flex;gap:12px;align-items:center;">
+                    <span id="dirStats" style="color:#666;font-size:12px;"></span>
                     <span id="selectedCount">已选择 0 个文件</span>
                 </div>
             </div>
@@ -872,7 +876,7 @@
         let currentPageSize = 16;
         let totalPages = 1;
         let totalCount = 0;
-        let recursiveListing = true;
+        let recursiveListing = false;  // 默认只显示当前目录的内容（文件夹+文件），勾选"含子目录"才递归
         const SELECTED_FILES_KEY = 'selected_media_files';
         const ROOT_DIR_KEY = 'media_browser_root';
         const ROOT_HISTORY_KEY = 'media_browser_root_history';
@@ -935,14 +939,10 @@
             itemElement.appendChild(toggle);
             itemElement.appendChild(label);
 
-            // 点击行 = 选中该目录并加载文件，未展开时顺便展开
+            // 点击行 = 选中该目录并在右侧显示内容；展开/折叠只由 +/- 按钮控制
             itemElement.addEventListener('click', (e) => {
                 if (!e.target.classList.contains('tree-toggle')) {
                     selectDirectory(path, name, itemElement);
-                    const cc = itemElement.querySelector(':scope > .tree-children');
-                    if (cc && !cc.classList.contains('expanded')) {
-                        expandTreeItem(itemElement, path);
-                    }
                 }
             });
 
@@ -1161,6 +1161,7 @@
             currentPage = 1;
             document.getElementById('currentPath').textContent = path;
             renderBreadcrumb(path);
+            updateUpButton();
             loadFiles();
         }
 
@@ -1208,7 +1209,7 @@
             breadcrumbLinks.innerHTML = html;
         }
 
-        // 通过绝对路径选中目录（面包屑用；目录不在树上时也能列出文件）
+        // 通过绝对路径选中目录（右侧文件夹卡片/面包屑/返回上一级都走这里）
         function selectDirectoryByPath(path) {
             currentDirectory = path;
             currentPage = 1;
@@ -1217,7 +1218,55 @@
             });
             document.getElementById('currentPath').textContent = path;
             renderBreadcrumb(path);
+            updateUpButton();
             loadFiles();
+            revealInTree(path);
+        }
+
+        // 返回上一级
+        function goUpDirectory() {
+            if (!currentDirectory || currentDirectory === '/' || currentDirectory === rootDirectory) return;
+            const parent = currentDirectory.replace(/\/[^/]*$/, '') || '/';
+            selectDirectoryByPath(parent);
+        }
+
+        function updateUpButton() {
+            const btn = document.getElementById('upDirBtn');
+            btn.disabled = !currentDirectory || currentDirectory === rootDirectory || currentDirectory === '/';
+        }
+
+        function treeItemSelector(path) {
+            const escaped = path.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+            return `.tree-item[data-path="${escaped}"]`;
+        }
+
+        // 从右侧导航时，左侧目录树逐级展开并高亮到当前目录
+        async function revealInTree(path) {
+            try {
+                const treeContainer = document.getElementById('directoryTree');
+                if (!treeContainer || !rootDirectory) return;
+                if (path === rootDirectory) return;
+                if (!path.startsWith(rootDirectory === '/' ? '/' : rootDirectory + '/')) return;
+
+                const parts = path.slice(rootDirectory.length).split('/').filter(Boolean);
+                let current = rootDirectory;
+                for (const part of parts) {
+                    const itemEl = treeContainer.querySelector(treeItemSelector(current));
+                    if (!itemEl) return;
+                    const cc = itemEl.querySelector(':scope > .tree-children');
+                    if (cc && !cc.classList.contains('expanded')) {
+                        await expandTreeItem(itemEl, current);
+                    }
+                    current = current === '/' ? '/' + part : current + '/' + part;
+                }
+                const finalEl = treeContainer.querySelector(treeItemSelector(path));
+                if (finalEl) {
+                    document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
+                    finalEl.classList.add('active');
+                }
+            } catch (e) {
+                console.warn('同步目录树失败:', e);
+            }
         }
 
         // ================= 文件列表 =================
@@ -1232,19 +1281,32 @@
 
             const fileGrid = document.getElementById('fileGrid');
             fileGrid.innerHTML = '<div class="loading">加载中...</div>';
+            document.getElementById('dirStats').textContent = '';
 
             try {
-                const url = `/api/files?path=${encodeURIComponent(currentDirectory)}&page=${currentPage}&page_size=${currentPageSize}&recursive=${recursiveListing ? 1 : 0}`;
-                const response = await fetch(url);
-                const data = await response.json();
+                const filesUrl = `/api/files?path=${encodeURIComponent(currentDirectory)}&page=${currentPage}&page_size=${currentPageSize}&recursive=${recursiveListing ? 1 : 0}`;
+                // 非递归模式同时拉取子目录，右侧像资源管理器一样"文件夹在前、文件在后"
+                const dirsPromise = recursiveListing
+                    ? Promise.resolve(null)
+                    : fetch(`/api/subdirs?path=${encodeURIComponent(currentDirectory)}`).then(r => r.json());
 
-                if (data.success) {
-                    renderFiles(data.data, fileGrid, data.truncated);
-                    updatePagination(data.pagination);
-                } else {
+                const [data, dirsData] = await Promise.all([
+                    fetch(filesUrl).then(r => r.json()),
+                    dirsPromise
+                ]);
+
+                if (!data.success) {
                     fileGrid.innerHTML = `<div class="error">加载文件失败: ${data.error}</div>`;
                     hidePagination();
+                    return;
                 }
+
+                const folders = (dirsData && dirsData.success) ? dirsData.data : [];
+                renderFiles(data.data, fileGrid, data.truncated, folders);
+                updatePagination(data.pagination);
+                document.getElementById('dirStats').textContent = recursiveListing
+                    ? `共 ${data.pagination.total_count} 个文件（含子目录）`
+                    : `${folders.length} 个文件夹 · ${data.pagination.total_count} 个文件`;
             } catch (error) {
                 fileGrid.innerHTML = `<div class="error">加载文件失败: ${error.message}</div>`;
                 hidePagination();
@@ -1302,13 +1364,35 @@
             }
         }
 
-        function renderFiles(files, container, truncated) {
-            if (files.length === 0) {
-                container.innerHTML = '<div class="empty-state">该目录下没有媒体文件</div>';
+        function renderFiles(files, container, truncated, folders) {
+            folders = folders || [];
+            if (files.length === 0 && folders.length === 0) {
+                container.innerHTML = recursiveListing
+                    ? '<div class="empty-state">该目录及其子目录下没有媒体文件</div>'
+                    : '<div class="empty-state">该目录为空</div>';
                 return;
             }
 
             let html = truncated ? '<div class="notice">文件数量过多，仅显示前 5000 个（可关闭"含子目录"缩小范围）</div>' : '';
+
+            // 文件夹卡片排在文件前面（仅非递归模式显示；递归模式展示全部文件，不再显示文件夹）
+            if (!recursiveListing) {
+                html += folders.map(dir => {
+                    const safeDirPath = dir.path.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                    const safeDirName = dir.name.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                    return `
+                    <div class="file-item folder-item" data-dir-path="${safeDirPath}" title="点击进入 ${safeDirPath}">
+                        <div class="file-preview" style="background:#e9ecef;">
+                            <div class="file-preview-icon" style="opacity:1;">📁</div>
+                        </div>
+                        <div class="file-info">
+                            <div class="file-name" title="${safeDirName}">${dir.name}</div>
+                            <div class="file-format">文件夹</div>
+                        </div>
+                    </div>
+                    `;
+                }).join('');
+            }
 
             html += files.map(file => {
                 const filePath = file.path;
@@ -1823,7 +1907,8 @@
                 if (data.success) {
                     alert('文件夹创建成功');
                     closeCreateDirectoryDialog();
-                    initTree();
+                    await initTree();
+                    await revealInTree(currentDirectory);
                     loadFiles();
                 } else {
                     alert('创建失败: ' + data.error);
@@ -1854,11 +1939,9 @@
                     const data = await response.json();
                     if (data.success) {
                         alert('文件夹删除成功');
-                        currentDirectory = '';
-                        document.getElementById('currentPath').textContent = '请选择目录';
-                        document.getElementById('breadcrumb').style.display = 'none';
-                        initTree();
-                        document.getElementById('fileGrid').innerHTML = '<div class="empty-state">请从左侧选择目录查看媒体文件</div>';
+                        const parent = currentDirectory.replace(/\/[^/]*$/, '') || '/';
+                        await initTree();
+                        selectDirectoryByPath(parent);
                     } else {
                         alert('删除失败: ' + data.error);
                     }
@@ -1894,7 +1977,7 @@
             const fileGrid = document.getElementById('fileGrid');
             const uploadInput = document.getElementById('uploadInput');
 
-            // 单击 = 勾选（只注册一次，避免重复绑定）
+            // 单击：文件夹 = 进入；文件 = 勾选（只注册一次，避免重复绑定）
             fileGrid.addEventListener('click', function(e) {
                 if (e.target.type === 'checkbox') {
                     const filePath = e.target.dataset.filePath;
@@ -1903,6 +1986,10 @@
                 }
                 const fileItem = e.target.closest('.file-item');
                 if (fileItem) {
+                    if (fileItem.classList.contains('folder-item')) {
+                        selectDirectoryByPath(fileItem.dataset.dirPath);
+                        return;
+                    }
                     const filePath = fileItem.dataset.filePath;
                     const checkbox = fileItem.querySelector('.file-checkbox');
                     if (checkbox) {
@@ -1912,20 +1999,20 @@
                 }
             });
 
-            // 双击 = 预览/播放
+            // 双击：文件 = 预览/播放（文件夹在单击时已经进入）
             fileGrid.addEventListener('dblclick', function(e) {
                 if (e.target.type === 'checkbox') return;
                 const fileItem = e.target.closest('.file-item');
-                if (fileItem) {
+                if (fileItem && !fileItem.classList.contains('folder-item')) {
                     previewFile(fileItem.dataset.filePath, fileItem.dataset.fileName,
                                 fileItem.dataset.isImage === 'true');
                 }
             });
 
-            // 右键菜单
+            // 右键菜单（仅对文件生效，文件夹不弹）
             document.addEventListener('contextmenu', function(e) {
                 const fileItem = e.target.closest('.file-item');
-                if (fileItem) {
+                if (fileItem && !fileItem.classList.contains('folder-item')) {
                     e.preventDefault();
                     showContextMenu(e, fileItem);
                 } else {

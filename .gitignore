@@ -1,3 +1,5 @@
 # 转码缓存目录
 .video_cache/
+# 我的收藏（用户数据，文件副本+小记）
+my_collection/
 __pycache__/

@@ -20,6 +20,9 @@ app.config['MAX_CONTENT_LENGTH'] = 4 * 1024 * 1024 * 1024  # 上传单次上限 
 
 # 转码缓存目录（浏览器播不了的编码统一转成 H.264 MP4 后缓存于此）
 VIDEO_CACHE_DIR = Path(__file__).resolve().parent / '.video_cache'
+# 我的收藏：分组子目录存放文件副本，小记保存在 _notes.json
+COLLECTION_DIR = Path(__file__).resolve().parent / 'my_collection'
+COLLECTION_NOTES_FILE = COLLECTION_DIR / '_notes.json'
 SUPPORTED_IMAGE_FORMATS = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'}
 SUPPORTED_VIDEO_FORMATS = {'.mp4', '.avi', '.mkv', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.3gp'}
 SUPPORTED_ARCHIVE_FORMATS = {'.zip', '.7z', '.rar', '.tar', '.gz', '.tgz', '.bz2', '.tbz2', '.xz', '.txz'}
@@ -143,6 +146,23 @@ def probe_video_codec(abs_path):
 
 def is_within_dir(parent, child):
     return str(child).startswith(str(parent) + os.sep)
+
+
+def load_collection_notes():
+    try:
+        return json.loads(COLLECTION_NOTES_FILE.read_text(encoding='utf-8'))
+    except Exception:
+        return {}
+
+
+def save_collection_notes(notes):
+    COLLECTION_DIR.mkdir(parents=True, exist_ok=True)
+    COLLECTION_NOTES_FILE.write_text(
+        json.dumps(notes, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
+def sanitize_dir_name(name):
+    return "".join(c for c in (name or '').strip() if c not in r'<>:"/\|?*').strip()
 
 
 def safe_extract_zip(src, dest):
@@ -471,6 +491,218 @@ def api_extract():
         return jsonify({'success': False, 'error': str(e)})
     except Exception as e:
         print(f"解压错误: {e}")
+        return jsonify({'success': False, 'error': str(e)})
+
+
+# ================= 移动 / 复制 =================
+@app.route('/api/transfer', methods=['POST'])
+def api_transfer():
+    """移动或复制文件/文件夹到目标目录（重名自动加序号）"""
+    try:
+        data = request.get_json()
+        mode = data.get('mode', 'move')
+        target = resolve_request_path(data.get('target', ''))
+        paths = data.get('paths', [])
+
+        if mode not in ('move', 'copy'):
+            return jsonify({'success': False, 'error': 'mode 必须是 move 或 copy'})
+        if target is None or not target.is_dir():
+            return jsonify({'success': False, 'error': '目标目录不存在'})
+        if not paths:
+            return jsonify({'success': False, 'error': '没有选择要操作的项'})
+
+        done, failed = [], []
+        target_resolved = target.resolve()
+        for p in paths:
+            try:
+                src = resolve_request_path(p)
+                if src is None or not src.exists():
+                    failed.append(f"{p}: 不存在")
+                    continue
+                if mode == 'move' and src.is_dir() and is_within_dir(src.resolve(), target_resolved):
+                    failed.append(f"{p}: 不能移动到自身内部")
+                    continue
+                dest = unique_path(target / src.name)
+                if mode == 'move':
+                    shutil.move(str(src), str(dest))
+                elif src.is_dir():
+                    shutil.copytree(str(src), str(dest))
+                else:
+                    shutil.copy2(str(src), str(dest))
+                done.append(str(dest))
+            except Exception as e:
+                failed.append(f"{p}: {e}")
+
+        action = '移动' if mode == 'move' else '复制'
+        message = f'{action}完成 {len(done)} 项'
+        if failed:
+            message += f'，{len(failed)} 项失败'
+        return jsonify({'success': True, 'done': done, 'failed': failed, 'message': message})
+    except Exception as e:
+        print(f"移动/复制错误: {e}")
+        return jsonify({'success': False, 'error': str(e)})
+
+
+# ================= 我的收藏 =================
+@app.route('/api/collection/groups')
+def api_collection_groups():
+    """收藏分组列表（my_collection 下的子目录），带文件数"""
+    try:
+        COLLECTION_DIR.mkdir(parents=True, exist_ok=True)
+        groups = []
+        for child in COLLECTION_DIR.iterdir():
+            try:
+                if child.is_dir():
+                    count = sum(1 for f in child.iterdir() if f.is_file())
+                    groups.append({'name': child.name, 'count': count})
+            except OSError:
+                continue
+        groups.sort(key=lambda g: g['name'].casefold())
+        return jsonify({'success': True, 'data': groups})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+
+@app.route('/api/collection/create_group', methods=['POST'])
+def api_collection_create_group():
+    try:
+        data = request.get_json()
+        name = sanitize_dir_name(data.get('name', ''))
+        if not name:
+            return jsonify({'success': False, 'error': '分组名不能为空'})
+        group_dir = COLLECTION_DIR / name
+        if group_dir.exists():
+            return jsonify({'success': False, 'error': '分组已存在'})
+        group_dir.mkdir(parents=True)
+        return jsonify({'success': True, 'message': '分组创建成功'})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+
+@app.route('/api/collection/delete_group', methods=['POST'])
+def api_collection_delete_group():
+    try:
+        data = request.get_json()
+        name = sanitize_dir_name(data.get('name', ''))
+        if not name:
+            return jsonify({'success': False, 'error': '分组名不能为空'})
+        group_dir = COLLECTION_DIR / name
+        if not group_dir.is_dir():
+            return jsonify({'success': False, 'error': '分组不存在'})
+        shutil.rmtree(group_dir)
+        # 清理该分组下所有小记
+        prefix = name + '/'
+        notes = {k: v for k, v in load_collection_notes().items() if not k.startswith(prefix)}
+        save_collection_notes(notes)
+        return jsonify({'success': True, 'message': '分组已删除'})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+
+@app.route('/api/collection/files')
+def api_collection_files():
+    """某分组下的收藏文件列表（带小记）"""
+    try:
+        group = sanitize_dir_name(request.args.get('group', ''))
+        if not group:
+            return jsonify({'success': False, 'error': '请指定分组'})
+        group_dir = COLLECTION_DIR / group
+        if not group_dir.is_dir():
+            return jsonify({'success': False, 'error': '分组不存在'})
+
+        notes = load_collection_notes()
+        files = []
+        try:
+            entries = list(group_dir.iterdir())
+        except OSError:
+            entries = []
+        for f in sorted(entries, key=lambda x: x.name.casefold()):
+            try:
+                if not f.is_file():
+                    continue
+                rel = f"{group}/{f.name}"
+                files.append({
+                    'name': f.name,
+                    'path': str(f),
+                    'rel_path': rel,
+                    'note': notes.get(rel, ''),
+                    'size': f.stat().st_size,
+                    'extension': f.suffix.lower(),
+                    'is_image': is_image_file(f.name),
+                    'is_video': is_video_file(f.name),
+                })
+            except OSError:
+                continue
+        return jsonify({'success': True, 'data': files, 'group': group})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+
+@app.route('/api/collection/add', methods=['POST'])
+def api_collection_add():
+    """收藏文件：复制一份到分组目录，可附带小记"""
+    try:
+        data = request.get_json()
+        src = resolve_request_path(data.get('path', ''))
+        group = sanitize_dir_name(data.get('group', ''))
+        note = (data.get('note', '') or '').strip()
+
+        if src is None or not src.is_file():
+            return jsonify({'success': False, 'error': '文件不存在'})
+        if not group:
+            return jsonify({'success': False, 'error': '分组名不能为空'})
+
+        group_dir = COLLECTION_DIR / group
+        group_dir.mkdir(parents=True, exist_ok=True)
+        dest = unique_path(group_dir / src.name)
+        shutil.copy2(str(src), str(dest))
+
+        rel = f"{group}/{dest.name}"
+        notes = load_collection_notes()
+        notes[rel] = note
+        save_collection_notes(notes)
+
+        return jsonify({'success': True, 'message': f'已收藏到 {group}', 'rel_path': rel})
+    except Exception as e:
+        print(f"收藏错误: {e}")
+        return jsonify({'success': False, 'error': str(e)})
+
+
+@app.route('/api/collection/note', methods=['POST'])
+def api_collection_note():
+    """修改收藏文件的小记"""
+    try:
+        data = request.get_json()
+        rel = (data.get('rel_path', '') or '').replace('\\', '/')
+        note_file = COLLECTION_DIR / rel
+        if not is_within_dir(COLLECTION_DIR.resolve(), note_file.resolve()):
+            return jsonify({'success': False, 'error': '非法路径'})
+
+        notes = load_collection_notes()
+        notes[rel] = (data.get('note', '') or '').strip()
+        save_collection_notes(notes)
+        return jsonify({'success': True, 'message': '小记已保存'})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+
+@app.route('/api/collection/remove_file', methods=['POST'])
+def api_collection_remove_file():
+    """从收藏中移除文件（删除副本和小记，不影响原文件）"""
+    try:
+        data = request.get_json()
+        rel = (data.get('rel_path', '') or '').replace('\\', '/')
+        note_file = COLLECTION_DIR / rel
+        if not is_within_dir(COLLECTION_DIR.resolve(), note_file.resolve()):
+            return jsonify({'success': False, 'error': '非法路径'})
+        if note_file.is_file():
+            note_file.unlink()
+
+        notes = load_collection_notes()
+        notes.pop(rel, None)
+        save_collection_notes(notes)
+        return jsonify({'success': True, 'message': '已移出收藏'})
+    except Exception as e:
         return jsonify({'success': False, 'error': str(e)})
 
 

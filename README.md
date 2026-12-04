@@ -5,15 +5,14 @@
 
 ```
 CopyPart-Dropbox/
-├── copyparty-ui/          # ★ 本项目全部内容
-│   ├── web/
-│   │   ├── dropbox.css    # 视觉改造（浅色+深色，跟随原生主题切换）
-│   │   └── dropbox.js     # DOM 增强（工具栏图标/标签、文件图标、侧栏导航、表头中文）
-│   ├── party.conf         # copyparty 配置（卷挂载、账号、前端注入都在这里）
-│   ├── start.sh           # 启动脚本
-│   └── README.md          # 本文档
-├── shares/                # 当前挂载的数据目录（示例数据，可换成你的真实目录）
-└── my_collection/         # 旧版 flask 收藏数据（保留中，未删除）
+├── web/
+│   ├── dropbox.css    # 视觉改造（浅色+深色，跟随原生主题切换）
+│   └── dropbox.js     # DOM 增强（工具栏图标/标签、文件图标、侧栏导航、表头中文）
+├── party.conf         # copyparty 配置（卷挂载、账号、前端注入都在这里）
+├── start.sh           # 启动脚本
+├── README.md          # 本文档
+├── shares/            # 数据目录示例（用户数据，不入库；实际挂载见 party.conf）
+└── my_collection/     # 旧版 flask 收藏数据（保留中，未删除）
 ```
 
 ---
@@ -21,7 +20,7 @@ CopyPart-Dropbox/
 ## 一、快速上手
 
 ```bash
-cd /home/lcx/Project/CopyPart-Dropbox/copyparty-ui
+cd /home/lcx/Project/CopyPart-Dropbox
 ./start.sh                                # 前台运行，Ctrl-C 停止
 nohup ./start.sh > /tmp/copyparty.log 2>&1 &   # 后台常驻
 ```
@@ -33,7 +32,7 @@ nohup ./start.sh > /tmp/copyparty.log 2>&1 &   # 后台常驻
 
 ```bash
 screen -S copyparty
-cd /home/lcx/Project/CopyPart-Dropbox/copyparty-ui && ./start.sh
+cd /home/lcx/Project/CopyPart-Dropbox && ./start.sh
 # Ctrl-A D 退出 screen，服务继续在后台跑
 ```
 
@@ -48,7 +47,7 @@ cd /home/lcx/Project/CopyPart-Dropbox/copyparty-ui && ./start.sh
 
 ```ini
 [/r]                # ← 网页 URL 前缀：http://IP:3923/r/
-  ../shares         # ← 对应的磁盘目录（相对 copyparty-ui 的路径，也可写绝对路径）
+  ../shares         # ← 对应的磁盘目录（相对路径相对本仓库根目录，也可写绝对路径）
   accs:
     rwmd: *         # ← 权限（含义见下节）
 ```
@@ -153,7 +152,7 @@ cd /home/lcx/Project/CopyPart-Dropbox/copyparty-ui && ./start.sh
 1. 升级只需 `python -m pip install -U copyparty`，重启进程后自定义前端自动保留（注入走官方参数）。
 2. 大版本升级后建议过一遍核心功能：上传/下载/重命名/删除/移动/复制/搜索/预览/网格/右键菜单/深色模式。
 3. 若新版前端 DOM 大改导致样式错乱，按第六节两行注释立即回退；后续只需小修 `dropbox.css` 对应选择器。
-4. 所有自定义都集中在 `copyparty-ui/web/` 两个文件里，升级不会碰到它们。
+4. 所有自定义都集中在 `web/` 两个文件里，升级不会碰到它们。
 
 ---
 

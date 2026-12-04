@@ -12,4 +12,4 @@ my_collection/
 __pycache__/
 *.pyc
 # 界面验证截图
-copyparty-ui/*.png
+*.png

@@ -1,5 +1,13 @@
-# 转码缓存目录
-.video_cache/
-# 我的收藏（用户数据，文件副本+小记）
+# copyparty 运行数据（索引/上传历史，自动生成）
+.hist/
+**/.hist/
+
+# 文件服务的数据目录（用户数据，不入库）
+shares/
+
+# 旧版 flask 收藏数据（待确认去留，暂不跟踪）
 my_collection/
+
+# Python
 __pycache__/
+*.pyc

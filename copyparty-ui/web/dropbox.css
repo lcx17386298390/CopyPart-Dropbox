@@ -1,0 +1,1453 @@
+/* ============================================================================
+   dropbox.css — Dropbox 风格主题 for copyparty 1.20.x
+   注入方式: --css-browser /ui/dropbox.css （官方参数，加载顺序在 ui.css / browser.css 之后）
+   作用域: html.y = 全部浅色主题 → Dropbox 浅色
+           html.z = 全部深色主题 → Dropbox 深色
+   恢复:   去掉 --css-browser 参数重启即可 100% 还原原生界面
+   ========================================================================== */
+
+/* ============================ 0. 设计变量 ============================ */
+
+/* ---- 浅色（默认） ---- */
+html.y {
+	color-scheme: light;
+
+	--font-main: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Roboto,
+		"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+
+	/* Dropbox 基础色板 */
+	--dbx-accent: #0061fe;
+	--dbx-accent-h: #0057e5;
+	--dbx-accent-tint: rgba(0, 97, 254, 0.09);
+	--dbx-page: #f7f5f2;
+	--dbx-surface: #ffffff;
+	--dbx-fg: #1e1919;
+	--dbx-weak: #736c64;
+	--dbx-border: #e7e5e2;
+	--dbx-border2: #d4d2d0;
+	--dbx-hover: #f2f0ec;
+	--dbx-radius: 8px;
+
+	/* 覆盖 copyparty 变量 */
+	--fg: var(--dbx-fg);
+	--fg-max: #000000;
+	--fg2-max: var(--dbx-fg);
+	--fg-weak: var(--dbx-weak);
+
+	--bg: var(--dbx-page);
+	--bgg: var(--dbx-page);
+	--bg-u1: #f2f0ec;
+	--bg-u2: var(--dbx-surface);
+	--bg-u3: var(--dbx-surface);
+	--bg-u4: #f2f0ec;
+	--bg-u5: var(--dbx-border);
+	--bg-u6: var(--dbx-border2);
+	--bg-d1: var(--dbx-hover);
+	--bg-d2: #eceae6;
+	--bg-d3: #e7e5e2;
+	--bg-max: #ffffff;
+
+	--a: var(--dbx-accent);
+	--a-b: var(--dbx-accent-h);
+	--a-hil: var(--dbx-accent-h);
+	--a-dark: var(--dbx-accent-h);
+	--a-gray: var(--dbx-weak);
+
+	--tab-alt: var(--dbx-accent);
+	--row-alt: #faf9f7;
+	--scroll: #c9c5c0;
+	--sel-fg: #ffffff;
+	--sel-bg: var(--dbx-accent);
+
+	--btn-fg: var(--dbx-fg);
+	--btn-bg: rgba(0, 0, 0, 0.05);
+	--btn-h-fg: var(--dbx-fg);
+	--btn-h-bg: var(--dbx-hover);
+	--btn-1-fg: #ffffff;
+	--btn-1-bg: var(--dbx-accent);
+	--btn-1h-fg: #ffffff;
+	--btn-1h-bg: var(--dbx-accent-h);
+	--chk-fg: var(--dbx-accent);
+	--txt-sh: transparent;
+	--txt-bg: var(--dbx-hover);
+
+	--op-aa-fg: var(--dbx-accent);
+	--op-aa-bg: var(--dbx-accent-tint);
+	--op-a-sh: transparent;
+
+	--u2-sbtn-b1: var(--dbx-accent);
+	--u2-txt-bg: var(--dbx-hover);
+	--u2-tab-bg: var(--dbx-surface);
+	--u2-tab-b1: var(--dbx-border);
+	--u2-tab-1-fg: var(--dbx-fg);
+	--u2-tab-1-bg: var(--dbx-accent-tint);
+	--u2-tab-1-b1: var(--dbx-accent);
+	--u2-tab-1-b2: var(--dbx-accent);
+	--u2-tab-1-sh: transparent;
+	--u2-b-fg: #ffffff;
+	--u2-b1-bg: var(--dbx-accent);
+	--u2-b2-bg: var(--dbx-accent-h);
+	--u2-inf-bg: #0d5eb0;
+	--u2-ok-bg: #147d48;
+	--u2-err-bg: #c0392b;
+	--ud-b1: var(--dbx-border2);
+
+	--sort-1: var(--dbx-accent);
+	--sort-2: var(--dbx-accent-h);
+
+	/* 尺寸颜色统一为低噪声灰 */
+	--sz-b: var(--dbx-weak);
+	--sz-k: var(--dbx-weak);
+	--sz-m: var(--dbx-weak);
+	--sz-g: var(--dbx-weak);
+	--sz-t: var(--dbx-weak);
+	--sz-p: var(--dbx-weak);
+
+	--srv-1: var(--dbx-weak);
+	--srv-2: var(--dbx-weak);
+	--srv-3: #c0392b;
+	--srv-3b: rgba(192, 57, 43, 0.6);
+
+	--tree-bg: var(--dbx-page);
+
+	--g-play-bg: var(--dbx-accent-tint);
+	--g-play-b1: var(--dbx-accent);
+	--g-play-b2: var(--dbx-accent);
+	--g-play-sh: transparent;
+	--g-sel-fg: var(--dbx-fg);
+	--g-sel-bg: var(--dbx-accent-tint);
+	--g-sel-b1: var(--dbx-accent);
+	--g-sel-sh: transparent;
+	--g-fsel-bg: var(--dbx-accent-tint);
+	--g-fsel-b1: var(--dbx-accent);
+	--g-fsel-ts: var(--dbx-accent);
+	--g-dfg: var(--dbx-weak);
+	--g-fg: var(--dbx-fg);
+	--g-bg: var(--dbx-surface);
+	--g-b1: var(--dbx-border);
+	--g-b2: var(--dbx-border2);
+	--g-g1: var(--dbx-hover);
+	--g-g2: var(--dbx-border);
+	--g-f-bg: var(--dbx-hover);
+
+	--f-h-b1: var(--dbx-border);
+	--mp-sh: rgba(30, 25, 25, 0.25);
+	--f-play-bg: var(--dbx-accent);
+
+	/* 图标颜色 */
+	--ic-dir: #0061fe;
+	--ic-img: #1f9e4c;
+	--ic-vid: #cf3d78;
+	--ic-aud: #8b5cf6;
+	--ic-arc: #9c6b3d;
+	--ic-pdf: #d1453b;
+	--ic-doc: #45535e;
+	--ic-code: #45535e;
+	--ic-txt: #736c64;
+	--ic-file: #736c64;
+}
+
+/* ---- 深色 ---- */
+html.z {
+	color-scheme: dark;
+
+	--font-main: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Roboto,
+		"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+
+	--dbx-accent: #4c9aff;
+	--dbx-accent-h: #77b3ff;
+	--dbx-accent-tint: rgba(76, 154, 255, 0.16);
+	--dbx-page: #1e1919;
+	--dbx-surface: #2b2726;
+	--dbx-fg: #f5f3f2;
+	--dbx-weak: #b3aca6;
+	--dbx-border: #3d3735;
+	--dbx-border2: #524a47;
+	--dbx-hover: #38312f;
+	--dbx-radius: 8px;
+
+	--fg: var(--dbx-fg);
+	--fg-max: #ffffff;
+	--fg2-max: var(--dbx-fg);
+	--fg-weak: var(--dbx-weak);
+
+	--bg: var(--dbx-page);
+	--bgg: var(--dbx-page);
+	--bg-u1: #35302d;
+	--bg-u2: var(--dbx-surface);
+	--bg-u3: var(--dbx-surface);
+	--bg-u4: #35302d;
+	--bg-u5: var(--dbx-border);
+	--bg-u6: var(--dbx-border2);
+	--bg-d1: var(--dbx-hover);
+	--bg-d2: #241f1e;
+	--bg-d3: #171414;
+	--bg-max: #000000;
+
+	--a: var(--dbx-accent);
+	--a-b: var(--dbx-accent);
+	--a-hil: var(--dbx-accent-h);
+	--a-dark: var(--dbx-accent);
+	--a-gray: var(--dbx-weak);
+
+	--tab-alt: var(--dbx-accent);
+	--row-alt: #241f1e;
+	--scroll: #524a47;
+	--sel-fg: #ffffff;
+	--sel-bg: #1a4d99;
+
+	--btn-fg: var(--dbx-fg);
+	--btn-bg: rgba(255, 255, 255, 0.06);
+	--btn-h-fg: var(--dbx-fg);
+	--btn-h-bg: var(--dbx-hover);
+	--btn-1-fg: #ffffff;
+	--btn-1-bg: #1a4d99;
+	--btn-1h-fg: #ffffff;
+	--btn-1h-bg: #2167c4;
+	--chk-fg: var(--dbx-accent);
+	--txt-sh: transparent;
+	--txt-bg: var(--dbx-hover);
+
+	--op-aa-fg: var(--dbx-accent-h);
+	--op-aa-bg: var(--dbx-accent-tint);
+	--op-a-sh: transparent;
+
+	--u2-sbtn-b1: var(--dbx-accent);
+	--u2-txt-bg: var(--dbx-hover);
+	--u2-tab-bg: var(--dbx-surface);
+	--u2-tab-b1: var(--dbx-border);
+	--u2-tab-1-fg: var(--dbx-fg);
+	--u2-tab-1-bg: var(--dbx-accent-tint);
+	--u2-tab-1-b1: var(--dbx-accent);
+	--u2-tab-1-b2: var(--dbx-accent);
+	--u2-tab-1-sh: transparent;
+	--u2-b-fg: #ffffff;
+	--u2-b1-bg: #1a4d99;
+	--u2-b2-bg: #2167c4;
+	--u2-inf-bg: #0d5eb0;
+	--u2-ok-bg: #147d48;
+	--u2-err-bg: #8c2f26;
+	--ud-b1: var(--dbx-border2);
+
+	--sort-1: var(--dbx-accent);
+	--sort-2: var(--dbx-accent-h);
+
+	--sz-b: var(--dbx-weak);
+	--sz-k: var(--dbx-weak);
+	--sz-m: var(--dbx-weak);
+	--sz-g: var(--dbx-weak);
+	--sz-t: var(--dbx-weak);
+	--sz-p: var(--dbx-weak);
+
+	--srv-1: var(--dbx-weak);
+	--srv-2: var(--dbx-weak);
+	--srv-3: #e26a5f;
+	--srv-3b: rgba(226, 106, 95, 0.6);
+
+	--tree-bg: var(--dbx-page);
+
+	--g-play-bg: var(--dbx-accent-tint);
+	--g-play-b1: var(--dbx-accent);
+	--g-play-b2: var(--dbx-accent);
+	--g-play-sh: transparent;
+	--g-sel-fg: var(--dbx-fg);
+	--g-sel-bg: var(--dbx-accent-tint);
+	--g-sel-b1: var(--dbx-accent);
+	--g-sel-sh: transparent;
+	--g-fsel-bg: var(--dbx-accent-tint);
+	--g-fsel-b1: var(--dbx-accent);
+	--g-fsel-ts: var(--dbx-accent-h);
+	--g-dfg: var(--dbx-weak);
+	--g-fg: var(--dbx-fg);
+	--g-bg: var(--dbx-surface);
+	--g-b1: var(--dbx-border);
+	--g-b2: var(--dbx-border2);
+	--g-g1: var(--dbx-hover);
+	--g-g2: var(--dbx-border);
+	--g-f-bg: var(--dbx-hover);
+
+	--f-h-b1: var(--dbx-border);
+	--mp-sh: rgba(0, 0, 0, 0.55);
+	--f-play-bg: var(--dbx-accent);
+
+	--ic-dir: #6aa5ff;
+	--ic-img: #5cbf7d;
+	--ic-vid: #e07aa6;
+	--ic-aud: #ab8df8;
+	--ic-arc: #bd9166;
+	--ic-pdf: #e26a5f;
+	--ic-doc: #9aa8b4;
+	--ic-code: #9aa8b4;
+	--ic-txt: #b3aca6;
+	--ic-file: #b3aca6;
+}
+
+/* ============================ 1. 基础 ============================ */
+
+html.y,
+html.z {
+	font-size: 14px;
+	text-shadow: none;
+}
+
+html.y body,
+html.z body {
+	font-family: var(--font-main);
+}
+
+/* 链接默认色：正文链接用主题色，文件名链接单独覆盖 */
+html.y a,
+html.z a {
+	text-decoration: none;
+}
+
+/* 细滚动条 */
+html.y,
+html.z {
+	scrollbar-width: thin;
+	scrollbar-color: var(--scroll) transparent;
+}
+
+/* ============================ 2. 顶部区域 ============================ */
+
+/* 顶部信息条（账号/权限/Login）*/
+html.y #acc_info,
+html.z #acc_info {
+	position: fixed;
+	top: 0;
+	right: 0;
+	left: 0;
+	z-index: 60;
+	height: 40px;
+	line-height: 40px;
+	padding: 0 16px;
+	background: var(--dbx-surface);
+	border-bottom: 1px solid var(--dbx-border);
+	font-size: 12px;
+	text-align: right;
+	color: var(--dbx-weak);
+}
+
+html.y #acc_info a,
+html.z #acc_info a {
+	color: var(--dbx-accent);
+	padding: 2px 8px;
+	border-radius: 6px;
+}
+
+html.y #acc_info a:hover,
+html.z #acc_info a:hover {
+	background: var(--dbx-accent-tint);
+	color: var(--dbx-accent);
+}
+
+/* 工具栏：变成 Dropbox 式白色顶栏 */
+html.y #ops,
+html.z #ops {
+	position: fixed;
+	top: 40px;
+	left: 0;
+	right: 0;
+	z-index: 55;
+	height: 48px;
+	margin: 0;
+	padding: 0 12px;
+	background: var(--dbx-surface);
+	border-bottom: 1px solid var(--dbx-border);
+	box-shadow: none;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+html.y #ops a,
+html.z #ops a {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 34px;
+	padding: 0 10px;
+	margin: 0;
+	font-size: 13px;
+	color: var(--dbx-fg);
+	text-shadow: none;
+	border-radius: 6px;
+	line-height: 34px;
+}
+
+html.y #ops a svg,
+html.z #ops a svg {
+	width: 17px;
+	height: 17px;
+	margin: 0;
+	flex: none;
+	fill: currentColor;
+}
+
+html.y #ops a:hover,
+html.z #ops a:hover {
+	background: var(--dbx-hover);
+	color: var(--dbx-fg);
+}
+
+html.y #ops a.act,
+html.z #ops a.act {
+	color: var(--dbx-accent);
+	background: var(--dbx-accent-tint);
+	border-bottom: none;
+	box-shadow: none;
+	border-radius: 6px;
+}
+
+html.y #ops a.db-lbl,
+html.z #ops a.db-lbl {
+	font-weight: 500;
+}
+
+/* 低频按钮隐藏；关闭按钮贴右侧 */
+html.y #ops a.db-off,
+html.z #ops a.db-off {
+	display: none;
+}
+
+html.y #ops a.db-x,
+html.z #ops a.db-x {
+	display: none;
+	margin-left: auto;
+	color: var(--dbx-weak);
+	font-size: 12px;
+}
+
+html.y #ops.db-hasact a.db-x,
+html.z #ops.db-hasact a.db-x {
+	display: inline-flex;
+}
+
+/* 工具栏下方面板（搜索/上传/设置等）*/
+html.y .opbox,
+html.z .opbox {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border);
+	border-radius: 10px;
+	box-shadow: 0 8px 24px rgba(30, 25, 25, 0.12);
+	text-shadow: none;
+}
+
+/* 工具栏下方面板（搜索/上传/设置等）：固定定位 + 独立滚动 */
+/* 工具栏下方面板（搜索/上传/设置等）：固定定位 + 独立滚动 */
+html.y #ops ~ .opview,
+html.z #ops ~ .opview {
+	position: fixed;
+	top: 96px; /* 40 topbar + 48 toolbar + 8 */
+	left: 12px;
+	z-index: 54;
+	max-height: calc(100vh - 116px);
+	overflow-y: auto;
+	scrollbar-width: thin;
+}
+
+/* 上传面板没有 .opbox 类，补齐卡片外观 */
+html.y #op_up2k,
+html.z #op_up2k {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border);
+	border-radius: 10px;
+	box-shadow: 0 8px 24px rgba(30, 25, 25, 0.12);
+	padding: 16px;
+	min-width: min(46em, calc(100vw - 280px));
+	overflow-x: auto;
+}
+
+/* ============================ 3. 侧栏 ============================ */
+
+html.y #tree.sbar,
+html.z #tree.sbar {
+	background: var(--dbx-page);
+	box-shadow: none;
+	border-right: 1px solid var(--dbx-border);
+	padding-top: 8px;
+}
+
+/* 树头的小工具按钮：低噪声化 */
+html.y #treeh,
+html.z #treeh {
+	padding: 4px 8px;
+	opacity: 0.75;
+}
+
+html.y #treeh a,
+html.z #treeh a {
+	color: var(--dbx-weak);
+}
+
+html.y #treeh a:hover,
+html.z #treeh a:hover {
+	color: var(--dbx-fg);
+	background: var(--dbx-hover);
+}
+
+/* 树节点 */
+html.y #tree ul.ntree a,
+html.z #tree ul.ntree a {
+	border-radius: 6px;
+	color: var(--dbx-fg);
+	line-height: 30px;
+	margin: 0 8px;
+	padding: 0 8px;
+}
+
+html.y #tree ul.ntree a:hover,
+html.z #tree ul.ntree a:hover {
+	background: var(--dbx-hover);
+	color: var(--dbx-fg);
+}
+
+html.y #tree ul.ntree a.hl,
+html.z #tree ul.ntree a.hl {
+	background: var(--dbx-accent-tint);
+	color: var(--dbx-accent);
+	font-weight: 600;
+}
+
+/* ---- Dropbox 导航节（由 dropbox.js 生成）---- */
+html.y #dbnav,
+html.z #dbnav {
+	padding: 8px 8px 4px 8px;
+	border-bottom: 1px solid var(--dbx-border);
+	margin-bottom: 8px;
+}
+
+html.y .db-brand,
+html.z .db-brand {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 6px 10px;
+	margin: 0 0 2px 0;
+	border-radius: 8px;
+	font-weight: 700;
+	font-size: 15px;
+	color: var(--dbx-fg);
+}
+
+html.y .db-brand:hover,
+html.z .db-brand:hover {
+	background: var(--dbx-hover);
+	color: var(--dbx-fg);
+}
+
+html.y .db-sec,
+html.z .db-sec {
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--dbx-weak);
+	padding: 10px 10px 4px 10px;
+	letter-spacing: 0.4px;
+}
+
+html.y .db-ni,
+html.z .db-ni {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 0 10px;
+	margin: 0;
+	border-radius: 8px;
+	color: var(--dbx-fg);
+	line-height: 32px;
+	font-size: 13px;
+}
+
+html.y .db-ni:hover,
+html.z .db-ni:hover {
+	background: var(--dbx-hover);
+	color: var(--dbx-fg);
+}
+
+html.y .db-nico,
+html.z .db-nico {
+	display: inline-flex;
+	width: 18px;
+	height: 18px;
+	flex: none;
+}
+
+html.y .db-nico svg,
+html.z .db-nico svg {
+	width: 18px;
+	height: 18px;
+}
+
+/* 导航节图标配色 */
+html.y .db-brand .db-nico svg,
+html.z .db-brand .db-nico svg {
+	fill: var(--ic-dir);
+}
+
+html.y .db-ni .db-nico svg,
+html.z .db-ni .db-nico svg {
+	fill: var(--ic-file);
+}
+
+html.y .db-ni[data-ico="img"] .db-nico svg,
+html.z .db-ni[data-ico="img"] .db-nico svg { fill: var(--ic-img); }
+html.y .db-ni[data-ico="vid"] .db-nico svg,
+html.z .db-ni[data-ico="vid"] .db-nico svg { fill: var(--ic-vid); }
+html.y .db-ni[data-ico="aud"] .db-nico svg,
+html.z .db-ni[data-ico="aud"] .db-nico svg { fill: var(--ic-aud); }
+html.y .db-ni[data-ico="pdf"] .db-nico svg,
+html.z .db-ni[data-ico="pdf"] .db-nico svg { fill: var(--ic-pdf); }
+html.y .db-ni[data-ico="doc"] .db-nico svg,
+html.z .db-ni[data-ico="doc"] .db-nico svg { fill: var(--ic-doc); }
+
+/* ============================ 4. 面包屑 ============================ */
+
+html.y #path,
+html.z #path {
+	position: fixed;
+	top: 40px;
+	left: 0;
+	right: 0;
+	z-index: 55;
+	height: 48px;
+	margin: 0;
+	padding: 0 16px;
+	background: var(--dbx-surface);
+	border-bottom: 1px solid var(--dbx-border);
+	display: flex;
+	align-items: center;
+	font-size: 14px;
+	font-weight: 500;
+	text-shadow: none;
+}
+
+html.y #path #entree,
+html.z #path #entree {
+	color: var(--dbx-weak);
+	margin-right: 8px;
+}
+
+html.y #path a,
+html.z #path a {
+	color: var(--dbx-weak);
+	padding: 4px 8px;
+	border-radius: 6px;
+	font-weight: 500;
+}
+
+html.y #path a:last-child,
+html.z #path a:last-child {
+	color: var(--dbx-fg);
+	font-weight: 600;
+}
+
+html.y #path a:hover,
+html.z #path a:hover {
+	background: var(--dbx-hover);
+	color: var(--dbx-fg);
+}
+
+/* ============================ 5. 主内容 ============================ */
+
+html.y #wrap,
+html.z #wrap {
+	margin-top: 108px; /* 40 + 48 + 20 */
+	padding-bottom: 6em;
+}
+
+/* 有侧栏时 #wrap 的 margin-left 由 JS 内联控制，这里只管上下 */
+
+/* ============================ 6. 文件表格 ============================ */
+
+html.y #files,
+html.z #files {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border);
+	border-radius: var(--dbx-radius);
+	border-spacing: 0;
+	overflow: hidden;
+	width: 100%;
+}
+
+html.y #files thead th,
+html.z #files thead th {
+	position: sticky;
+	top: 0;
+	background: var(--dbx-surface);
+	border-bottom: 1px solid var(--dbx-border);
+	padding: 10px 12px;
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.5px;
+	color: var(--dbx-weak);
+	text-align: left;
+	cursor: pointer;
+	z-index: 2;
+}
+
+html.y #files thead th .cfg,
+html.z #files thead th .cfg {
+	opacity: 0.35;
+}
+
+html.y #files thead th:hover .cfg,
+html.z #files thead th:hover .cfg {
+	opacity: 1;
+}
+
+/* 表头排序指示颜色 */
+html.y #files thead th,
+html.z #files thead th {
+	color: var(--dbx-weak);
+}
+
+html.y #files thead th span,
+html.z #files thead th span {
+	color: inherit;
+}
+
+/* 行 */
+html.y #files tbody tr,
+html.z #files tbody tr {
+	height: 44px;
+}
+
+html.y #files tbody td,
+html.z #files tbody td {
+	border: none;
+	border-bottom: 1px solid var(--dbx-border);
+	padding: 4px 12px;
+	vertical-align: middle;
+	font-size: 13px;
+}
+
+html.y #files tbody tr:last-child td,
+html.z #files tbody tr:last-child td {
+	border-bottom: none;
+}
+
+/* 斑马纹极淡（可选观感） */
+html.y #files tbody tr:nth-child(even) td,
+html.z #files tbody tr:nth-child(even) td {
+	background: transparent;
+}
+
+/* 悬停 */
+html.y #files tbody tr:hover td,
+html.z #files tbody tr:hover td {
+	background: var(--dbx-hover);
+	box-shadow: none;
+}
+
+/* 选中（原生 .sel）*/
+html.y #files tbody tr.sel td,
+html.z #files tbody tr.sel td {
+	background: var(--dbx-accent-tint);
+}
+
+html.y #files tbody tr.sel td:nth-child(2) a,
+html.z #files tbody tr.sel td:nth-child(2) a {
+	color: var(--dbx-accent);
+	font-weight: 600;
+}
+
+/* 播放中的行 */
+html.y #files tbody tr.play td,
+html.z #files tbody tr.play td {
+	background: var(--dbx-accent-tint);
+}
+
+/* 文件名 */
+html.y #files tbody td:nth-child(2) a,
+html.z #files tbody td:nth-child(2) a {
+	color: var(--dbx-fg);
+	font-weight: 500;
+	font-size: 13px;
+	padding: 4px 6px;
+	margin: 0 0 0 -6px;
+	border-radius: 6px;
+	display: inline-block;
+}
+
+html.y #files tbody td:nth-child(2) a:hover,
+html.z #files tbody td:nth-child(2) a:hover {
+	color: var(--dbx-accent);
+	background: var(--dbx-accent-tint);
+	text-decoration: none;
+}
+
+/* lead 列（zip / txt 徽章）低噪声 + 收缩列宽 */
+html.y #files tbody td:first-child,
+html.z #files tbody td:first-child {
+	white-space: nowrap;
+	width: 1%;
+}
+
+html.y #files tbody td:first-child a,
+html.z #files tbody td:first-child a {
+	color: var(--dbx-weak);
+	font-size: 11px;
+	border: 1px solid var(--dbx-border);
+	border-radius: 4px;
+	padding: 1px 6px;
+}
+
+html.y #files tbody td:first-child a:hover,
+html.z #files tbody td:first-child a:hover {
+	color: var(--dbx-accent);
+	border-color: var(--dbx-accent);
+	background: transparent;
+}
+
+/* 大小与日期：右对齐 + 弱化 */
+html.y #files tbody td[sortv],
+html.z #files tbody td[sortv] {
+	color: var(--dbx-weak);
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	white-space: nowrap;
+}
+
+html.y #files thead th[name="sz"],
+html.z #files thead th[name="sz"] {
+	text-align: right;
+}
+
+/* 扩展名徽章 */
+html.y #files tbody td[name="ext"],
+html.y #files tbody td:nth-last-child(2),
+html.z #files tbody td[name="ext"],
+html.z #files tbody td:nth-last-child(2) {
+	color: var(--dbx-weak);
+	font-size: 11px;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+/* 日期列弱化 */
+html.y #files tbody td:last-child,
+html.z #files tbody td:last-child {
+	color: var(--dbx-weak);
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+/* 搜索结果里的路径链接 */
+html.y #files tbody div a,
+html.z #files tbody div a {
+	color: var(--dbx-accent);
+}
+
+html.y #files tbody tr.srch_hdr td,
+html.z #files tbody tr.srch_hdr td {
+	background: var(--dbx-hover);
+	font-size: 12px;
+}
+
+/* ============================ 7. 文件类型图标 ============================ */
+
+html.y #files tbody tr[data-ico] > td:nth-child(2) > a,
+html.z #files tbody tr[data-ico] > td:nth-child(2) > a {
+	position: relative;
+	padding-left: 26px;
+	margin-left: -6px;
+}
+
+html.y #files tbody tr[data-ico] > td:nth-child(2) > a::before,
+html.z #files tbody tr[data-ico] > td:nth-child(2) > a::before {
+	content: "";
+	position: absolute;
+	left: 4px;
+	top: 50%;
+	translate: 0 -50%;
+	width: 16px;
+	height: 16px;
+	background-color: var(--ic-file);
+	-webkit-mask: var(--im) center / contain no-repeat;
+	mask: var(--im) center / contain no-repeat;
+}
+
+html.y #files tbody tr[data-ico="dir"] > td:nth-child(2) > a::before,
+html.z #files tbody tr[data-ico="dir"] > td:nth-child(2) > a::before {
+	--im: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M3 5.5C3 4.7 3.7 4 4.5 4h4.6c.4 0 .8.2 1.1.4L11.6 6h7.9c.8 0 1.5.7 1.5 1.5v11c0 .8-.7 1.5-1.5 1.5h-15C3.7 20 3 19.3 3 18.5v-13z'/></svg>");
+	--ic-file: var(--ic-dir);
+}
+
+html.y #files tbody tr[data-ico="img"] > td:nth-child(2) > a::before,
+html.z #files tbody tr[data-ico="img"] > td:nth-child(2) > a::before {
+	--im: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 13h12l-3.8-5-2.7 3.4L9.6 12 6 16zm1.5-6.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z'/></svg>");
+	--ic-file: var(--ic-img);
+}
+
+html.y #files tbody tr[data-ico="vid"] > td:nth-child(2) > a::before,
+html.z #files tbody tr[data-ico="vid"] > td:nth-child(2) > a::before {
+	--im: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm5.5 4v8l7-4-7-4z'/></svg>");
+	--ic-file: var(--ic-vid);
+}
+
+html.y #files tbody tr[data-ico="aud"] > td:nth-child(2) > a::before,
+html.z #files tbody tr[data-ico="aud"] > td:nth-child(2) > a::before {
+	--im: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M9 3h8a1 1 0 0 1 1 1v3.5h-2V5h-6v14a4 4 0 1 1-2-3.46V4a1 1 0 0 1 1-1zm-1 14.5a2 2 0 1 0 .01 4 2 2 0 0 0-.01-4z'/></svg>");
+	--ic-file: var(--ic-aud);
+}
+
+html.y #files tbody tr[data-ico="arc"] > td:nth-child(2) > a::before,
+html.z #files tbody tr[data-ico="arc"] > td:nth-child(2) > a::before {
+	--im: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M3 4h18v4H3V4zm0 6h18v10H3V10zm6 2v2h6v-2H9z'/></svg>");
+	--ic-file: var(--ic-arc);
+}
+
+html.y #files tbody tr[data-ico="pdf"] > td:nth-child(2) > a::before,
+html.z #files tbody tr[data-ico="pdf"] > td:nth-child(2) > a::before {
+	--im: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5L14 3.5zM8.2 13h1.6c1.5 0 2.5 1 2.5 2.5s-1 2.5-2.5 2.5h-.2V20H8.2v-7zm1.4 3.6c.7 0 1.2-.4 1.2-1.1s-.5-1.1-1.2-1.1v2.2zm4-3.6h1.7c1.7 0 2.9 1.1 2.9 3.5s-1.2 3.5-2.9 3.5h-1.7v-7zm1.4 5.5c.9 0 1.6-.6 1.6-2s-.7-2-1.6-2v4z'/></svg>");
+	--ic-file: var(--ic-pdf);
+}
+
+html.y #files tbody tr[data-ico="doc"] > td:nth-child(2) > a::before,
+html.z #files tbody tr[data-ico="doc"] > td:nth-child(2) > a::before {
+	--im: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5L14 3.5zM8 12h8v1.6H8V12zm0 3h8v1.6H8V15zm0 3h5v1.6H8V18z'/></svg>");
+	--ic-file: var(--ic-doc);
+}
+
+html.y #files tbody tr[data-ico="code"] > td:nth-child(2) > a::before,
+html.z #files tbody tr[data-ico="code"] > td:nth-child(2) > a::before {
+	--im: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M9.6 7.4 8.2 6 3 12l5.2 6 1.4-1.4L5.8 12l3.8-4.6zm4.8 0L15.8 6 21 12l-5.2 6-1.4-1.4 3.8-4.6-3.8-4.6z'/></svg>");
+	--ic-file: var(--ic-code);
+}
+
+html.y #files tbody tr[data-ico="txt"] > td:nth-child(2) > a::before,
+html.z #files tbody tr[data-ico="txt"] > td:nth-child(2) > a::before {
+	--im: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5L14 3.5zM8 12h8v1.6H8V12zm0 3h8v1.6H8V15zm0 3h5v1.6H8V18z'/></svg>");
+	--ic-file: var(--ic-txt);
+}
+
+html.y #files tbody tr[data-ico="file"] > td:nth-child(2) > a::before,
+html.z #files tbody tr[data-ico="file"] > td:nth-child(2) > a::before {
+	--im: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5L14 3.5z'/></svg>");
+	--ic-file: var(--ic-file, #736c64);
+}
+
+/* ============================ 8. 网格视图 ============================ */
+
+html.y #ghead,
+html.z #ghead {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border);
+	border-radius: var(--dbx-radius);
+	padding: 6px 10px;
+	margin-bottom: 10px;
+	color: var(--dbx-weak);
+	font-size: 12px;
+}
+
+html.y #ghead a,
+html.z #ghead a {
+	color: var(--dbx-fg);
+	border-radius: 6px;
+	padding: 2px 8px;
+}
+
+html.y #ghead a:hover,
+html.z #ghead a:hover {
+	background: var(--dbx-hover);
+}
+
+html.y #ghead a.on,
+html.z #ghead a.on {
+	color: var(--dbx-accent);
+	background: var(--dbx-accent-tint);
+}
+
+html.y #ggrid > a,
+html.z #ggrid > a {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border);
+	border-radius: var(--dbx-radius);
+	overflow: hidden;
+	padding: 0 0 6px 0;
+	color: var(--dbx-fg);
+}
+
+html.y #ggrid > a:hover,
+html.z #ggrid > a:hover {
+	border-color: var(--dbx-border2);
+	box-shadow: 0 3px 10px rgba(30, 25, 25, 0.1);
+}
+
+html.y #ggrid > a.sel,
+html.z #ggrid > a.sel {
+	border-color: var(--dbx-accent);
+	background: var(--dbx-accent-tint);
+}
+
+html.y #ggrid > a > span,
+html.z #ggrid > a > span {
+	font-size: 12px;
+	color: var(--dbx-fg);
+	padding: 4px 6px;
+}
+
+html.y #ggrid.crop > a > img,
+html.z #ggrid.crop > a > img {
+	border-radius: var(--dbx-radius) var(--dbx-radius) 0 0;
+}
+
+/* ============================ 9. 右键菜单 ============================ */
+
+html.y #rcm,
+html.z #rcm {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border);
+	border-radius: 10px;
+	box-shadow: 0 10px 28px rgba(30, 25, 25, 0.18);
+	padding: 5px;
+	min-width: 180px;
+	font-size: 13px;
+}
+
+html.y #rcm > a,
+html.z #rcm > a {
+	color: var(--dbx-fg);
+	border-radius: 6px;
+	padding: 7px 12px;
+	margin: 0;
+	line-height: 1.2;
+}
+
+html.y #rcm > a:hover,
+html.z #rcm > a:hover {
+	background: var(--dbx-hover);
+	color: var(--dbx-fg);
+}
+
+html.y #rcm > .sep,
+html.z #rcm > .sep {
+	border-top: 1px solid var(--dbx-border);
+	margin: 5px 4px;
+}
+
+/* ============================ 10. 弹窗 / 提示 ============================ */
+
+html.y .modal,
+html.z .modal {
+	text-shadow: none;
+}
+
+html.y .modal table,
+html.z .modal table {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border);
+	border-radius: 12px;
+	box-shadow: 0 16px 48px rgba(30, 25, 25, 0.24);
+}
+
+html.y #modalc,
+html.z #modalc {
+	color: var(--dbx-fg);
+	font-size: 13px;
+}
+
+html.y #modal-ok,
+html.y #modal-ng,
+html.z #modal-ok,
+html.z #modal-ng {
+	background: var(--btn-bg);
+	color: var(--dbx-fg);
+	border-radius: 8px;
+	padding: 6px 14px;
+	margin: 0 4px;
+}
+
+html.y #modal-ok:hover,
+html.z #modal-ok:hover {
+	background: var(--dbx-accent-tint);
+	color: var(--dbx-accent);
+}
+
+html.y #modal-ng:hover,
+html.z #modal-ng:hover {
+	background: var(--dbx-hover);
+}
+
+html.y #toast,
+html.z #toast {
+	background: var(--dbx-surface);
+	color: var(--dbx-fg);
+	border: 1px solid var(--dbx-border);
+	border-radius: 10px;
+	box-shadow: 0 10px 30px rgba(30, 25, 25, 0.2);
+	text-shadow: none;
+}
+
+html.y #toast.inf,
+html.z #toast.inf { background: var(--u2-inf-bg); color: #fff; }
+html.y #toast.ok,
+html.z #toast.ok { background: var(--u2-ok-bg); color: #fff; }
+html.y #toast.warn,
+html.z #toast.warn { background: #b26a00; color: #fff; }
+html.y #toast.err,
+html.z #toast.err { background: var(--u2-err-bg); color: #fff; }
+
+html.y #toast a,
+html.z #toast a {
+	color: #fff;
+	background: rgba(0, 0, 0, 0.25);
+}
+
+/* ============================ 11. 上传界面 ============================ */
+
+html.y #u2btn,
+html.z #u2btn {
+	background: var(--dbx-surface);
+	border: 2px dashed var(--dbx-border2);
+	border-radius: 12px;
+	color: var(--dbx-fg);
+}
+
+html.y #u2btn:hover,
+html.z #u2btn:hover {
+	border-color: var(--dbx-accent);
+	color: var(--dbx-accent);
+	background: var(--dbx-accent-tint);
+}
+
+html.y #u2btn sup,
+html.z #u2btn sup {
+	color: var(--dbx-accent);
+}
+
+html.y #u2tab,
+html.z #u2tab {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border);
+	border-radius: var(--dbx-radius);
+}
+
+html.y #u2tab tr,
+html.z #u2tab tr {
+	border-bottom: 1px solid var(--dbx-border);
+}
+
+html.y #u2cards a,
+html.z #u2cards a {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border);
+	border-radius: var(--dbx-radius);
+	color: var(--dbx-fg);
+}
+
+html.y #u2cards a.act,
+html.z #u2cards a.act {
+	color: var(--dbx-accent);
+	border-color: var(--dbx-accent);
+	background: var(--dbx-accent-tint);
+}
+
+html.y #u2conf,
+html.z #u2conf {
+	color: var(--dbx-fg);
+}
+
+/* 上传进度条统一主题色 */
+html.y .bbuf,
+html.z .bbuf {
+	background: var(--dbx-accent) !important;
+}
+
+/* ============================ 12. 底部悬浮工具条 ============================ */
+
+html.y #widget,
+html.z #widget {
+	text-shadow: none;
+}
+
+html.y #wtoggle,
+html.z #wtoggle {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border);
+	border-radius: 12px;
+	box-shadow: 0 6px 20px rgba(30, 25, 25, 0.18);
+	color: var(--dbx-fg);
+	font-size: 1.6em;
+	padding: 0 .2em;
+}
+
+html.y #wtoggle a,
+html.z #wtoggle a {
+	color: var(--dbx-weak);
+	border-radius: 8px;
+}
+
+html.y #wtoggle a:hover,
+html.z #wtoggle a:hover {
+	color: var(--dbx-accent);
+	background: var(--dbx-accent-tint);
+}
+
+html.y #wtoggle a span,
+html.z #wtoggle a span {
+	font-size: .45em;
+}
+
+html.y #widgeti,
+html.z #widgeti {
+	background: var(--dbx-surface);
+}
+
+/* ============================ 13. 杂项 ============================ */
+
+/* README / 文本渲染 */
+html.y .mdo,
+html.z .mdo {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border);
+	border-radius: var(--dbx-radius);
+	padding: 20px 24px;
+	max-width: 920px;
+	font-size: 14px;
+	line-height: 1.65;
+	text-shadow: none;
+	color: var(--dbx-fg);
+}
+
+/* 覆盖原生 h1/h2 装饰（深色圆角块 + 金色横条）*/
+html.y .mdo h1,
+html.z .mdo h1 {
+	color: var(--dbx-fg);
+	background: none;
+	border: none;
+	border-bottom: 1px solid var(--dbx-border);
+	border-radius: 0;
+	text-align: left;
+	font-weight: 700;
+	padding: 0 0 8px 0;
+	margin: 0 0 16px 0;
+}
+
+html.y .mdo h2,
+html.z .mdo h2 {
+	color: var(--dbx-fg);
+	background: none;
+	border: none;
+	border-bottom: 1px solid var(--dbx-border);
+	border-radius: 0;
+	font-weight: 600;
+	padding: 0 0 6px 0;
+	margin: 24px 0 12px 0;
+}
+
+html.y .mdo h3,
+html.z .mdo h3 {
+	border-bottom: 1px solid var(--dbx-border);
+}
+
+html.y .mdo pre,
+html.z .mdo pre {
+	background: var(--dbx-hover);
+	border: 1px solid var(--dbx-border);
+	border-radius: 8px;
+}
+
+html.y .mdo code,
+html.z .mdo code {
+	background: var(--dbx-hover);
+	border-radius: 4px;
+	padding: 1px 5px;
+}
+
+/* README 标题说明（#epi.logue.mdo:before）弱化 */
+html.y #epi.logue.mdo:before,
+html.z #epi.logue.mdo:before {
+	color: var(--dbx-weak);
+	font-size: 12px;
+	margin-top: -1em;
+}
+
+/* 控制面板入口 & prev/up/next：弱化为页脚链接 */
+html.y #wfp,
+html.z #wfp {
+	font-size: 13px;
+	margin: 3em 0 1em 0;
+}
+
+html.y #wfp a,
+html.z #wfp a {
+	color: var(--dbx-weak);
+	font-weight: 500;
+}
+
+html.y #wfp a:hover,
+html.z #wfp a:hover {
+	color: var(--dbx-accent);
+	background: transparent;
+}
+
+/* π 控制台按钮弱化 */
+html.y #repl,
+html.z #repl {
+	color: var(--dbx-border2);
+	opacity: 0.4;
+}
+
+html.y #repl:hover,
+html.z #repl:hover {
+	opacity: 1;
+	color: var(--dbx-accent);
+}
+
+/* 跳转链接 */
+html.y .ayjump:focus,
+html.z .ayjump:focus {
+	background: var(--dbx-accent);
+	color: #fff;
+}
+
+/* 表单控件 */
+html.y input,
+html.y select,
+html.y textarea,
+html.z input,
+html.z select,
+html.z textarea {
+	font-family: var(--font-main);
+}
+
+html.y .opbox input.i,
+html.z .opbox input.i {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border2);
+	border-radius: 6px;
+	padding: 5px 8px;
+	color: var(--dbx-fg);
+}
+
+html.y .opbox input.i:focus,
+html.z .opbox input.i:focus {
+	outline: 2px solid var(--dbx-accent-tint);
+	border-color: var(--dbx-accent);
+}
+
+/* 通用按钮 */
+html.y .btn,
+html.z .btn {
+	border-radius: 6px;
+	text-shadow: none;
+}
+
+/* 空目录提示 */
+html.y #epi,
+html.y #pro,
+html.z #epi,
+html.z #pro {
+	color: var(--dbx-weak);
+}
+
+/* 键盘帮助弹层 */
+html.y #hkhelp,
+html.z #hkhelp {
+	background: var(--dbx-surface);
+}
+
+/* 重命名/元数据编辑面板：贴顶全宽 → 居中对话框 */
+html.y #rui,
+html.z #rui {
+	background: var(--dbx-surface);
+	top: 50%;
+	left: 50%;
+	translate: -50% -50%;
+	width: min(720px, calc(100% - 32px));
+	max-height: calc(100vh - 48px);
+	border: 1px solid var(--dbx-border);
+	border-bottom: 1px solid var(--dbx-border);
+	border-radius: 12px;
+	box-shadow: 0 16px 48px rgba(30, 25, 25, 0.3);
+	padding: 20px;
+}
+
+html.y #rui input[type="text"],
+html.z #rui input[type="text"] {
+	background: var(--dbx-surface);
+	border: 1px solid var(--dbx-border2);
+	border-radius: 6px;
+	padding: 5px 8px;
+	color: var(--dbx-fg);
+}
+
+html.y #rui input[readonly],
+html.z #rui input[readonly] {
+	color: var(--dbx-weak);
+	background: var(--dbx-hover);
+}
+
+html.y #rui #rn_apply,
+html.z #rui #rn_apply {
+	background: var(--btn-1-bg);
+	color: #fff;
+	border: none;
+	border-radius: 8px;
+	padding: 7px 16px;
+	cursor: pointer;
+}
+
+html.y #rui #rn_apply:hover,
+html.z #rui #rn_apply:hover {
+	background: var(--btn-1h-bg);
+}
+
+html.y #rui .rn_dec,
+html.y #rui .rn_reset,
+html.y #rui #rn_cancel,
+html.y #rui #rn_pdel,
+html.y #rui #rn_pnew,
+html.z #rui .rn_dec,
+html.z #rui .rn_reset,
+html.z #rui #rn_cancel,
+html.z #rui #rn_pdel,
+html.z #rui #rn_pnew {
+	border-radius: 6px;
+	cursor: pointer;
+}
+
+/* ============================ 14. 响应式 ============================ */
+
+/* 窄屏：隐藏工具栏文字，只留图标 */
+@media (max-width: 1100px) {
+	html.y #ops a .db-lbl,
+	html.z #ops a .db-lbl {
+		display: none;
+	}
+}
+
+@media (max-width: 760px) {
+	html.y #acc_info,
+	html.z #acc_info {
+		height: 34px;
+		line-height: 34px;
+		font-size: 11px;
+	}
+
+	html.y #ops,
+	html.y #path,
+	html.z #ops,
+	html.z #path {
+		top: 34px;
+		height: 42px;
+	}
+
+	html.y #ops ~ .opview,
+	html.z #ops ~ .opview {
+		top: 84px;
+		max-height: calc(100vh - 96px);
+	}
+
+	html.y #wrap,
+	html.z #wrap {
+		margin-top: 92px;
+	}
+
+	html.y #ops a,
+	html.z #ops a {
+		padding: 0 8px;
+	}
+}

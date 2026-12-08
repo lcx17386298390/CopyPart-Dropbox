@@ -328,20 +328,171 @@
 		}, true);
 	}
 
-	/* ================= 7. lightbox 按键：与旧 flask 播放器一致 ================= */
+	/* ================= 7. lightbox 按键 ================= */
 
-	// 按键行为完全对齐旧 flask 播放器（git 历史 templates/index.html）：
-	//   ↑ / ↓   切换 上一个/下一个
-	//   ← / →   视频跳转 ∓5 秒；不改播放状态（暂停就暂停，播放就播放）；
-	//           长按靠浏览器按键重复 = 连续跳转（旧实现即如此）
-	//   图片的 ←/→ 交给原生（切换上一张/下一张）
-	// 原生 baguettebox 把 ←/→ 绑定成"切换媒体"，这里在捕获阶段拦截，
-	// 仅当当前可见项是视频时接管。
+	// 对齐"视频改用 lightbox 之前"的行为（那时点视频打开的是浏览器原生播放页）：
+	//   ↑ / ↓   上一个 / 下一个
+	//   ← / →   视频：按一次 = 一帧（按视频的真实帧率，不假设 25fps），
+	//           按住 = 随按键重复连续走；全程不改播放状态（暂停就暂停，播放就播放）
+	//           图片：保持原生（上一张 / 下一张）
+	// 原生 lightbox 把 ←/→ 绑成"切换上一个/下一个媒体"，这里在捕获阶段拦掉。
+	var lbq = { list: [], busy: false };
+
 	function lbVisVideo() {
 		var ov = document.getElementById('bbox-overlay');
 		if (!ov || !ov.classList.contains('visible')) return null;
 		if (window.modal && window.modal.busy) return null;
 		return ov.querySelector('.full-image.vis video');
+	}
+
+	// 跟踪视频呈现的每一帧：cur = 当前呈现帧的时间戳；
+	// 播放时统计相邻帧间隔，得到真实帧率（一帧步进的起跳量）
+	function lbTrack(v) {
+		var s = v.__dbxLb;
+		if (s) return s;
+		s = v.__dbxLb = { cur: null, prev: null, skip: false, wait: null, diffs: {}, dur: 0, rvfc: false };
+
+		if (typeof v.requestVideoFrameCallback === 'function') {
+			s.rvfc = true;
+			var cb = function (now, meta) {
+				var mt = meta.mediaTime,
+					d = s.prev === null ? 0 : mt - s.prev;
+
+				if (!v.paused && !s.skip && d > 0.001 && d < 0.25) {
+					var k = Math.round(d * 10000);
+					s.diffs[k] = (s.diffs[k] || 0) + 1;
+				}
+				s.skip = false;
+				s.prev = mt;
+				s.cur = mt;
+				v.requestVideoFrameCallback(cb);
+
+				if (s.wait) {
+					var w = s.wait;
+					s.wait = null;
+					w(mt);
+				}
+			};
+			v.requestVideoFrameCallback(cb);
+		}
+		return s;
+	}
+
+	// 帧间隔：优先用步进时实测到的；否则取播放统计中最常见的最小间隔（≥3 次）。
+	// 丢帧只会让间隔变成 2 倍 / 3 倍，所以取"最小的常见值"而不是众数。
+	function lbDur(s) {
+		if (s.dur) return s.dur;
+		var best = 0;
+		for (var k in s.diffs)
+			if (s.diffs[k] >= 3 && (!best || +k < best))
+				best = +k;
+		return best / 10000;
+	}
+
+	// 跳到时间 t 并等浏览器呈现出落点帧；回调给出该帧的时间戳（超时为 null）
+	function lbSeek(v, s, t, cb) {
+		var fin = false,
+			tm = setTimeout(function () {
+				if (fin) return;
+				fin = true;
+				s.wait = null;
+				s.cur = t;
+				cb(null);
+			}, 350);
+
+		s.skip = true;
+		s.wait = function (mt) {
+			if (fin) return;
+			fin = true;
+			clearTimeout(tm);
+			cb(mt);
+		};
+		if (t === v.currentTime) {
+			s.wait(s.cur); // 位置没变不会呈现新帧，按"同一帧"返回
+			return;
+		}
+		try {
+			v.currentTime = t;
+		}
+		catch (ex) {
+			s.wait(s.cur);
+		}
+	}
+
+	// 前进 / 后退一帧（相对当前呈现的那一帧），不动播放状态
+	function lbStep(v, dir, done) {
+		var s = lbTrack(v),
+			from = s.cur !== null ? s.cur : v.currentTime,
+			d = lbDur(s),
+			off = d ? (dir > 0 ? 1.5 * d : 0.5 * d) : (dir > 0 ? 1 / 240 : 1 / 480),
+			n = 0;
+
+		s.cur = from;
+		if (!s.rvfc) { // 浏览器不支持帧回调：按已知帧间隔直接跳
+			lbSeek(v, s, from + dir * (d || 1 / 30), function () { done(); });
+			return;
+		}
+
+		// 落点仍是同一帧 → 起跳量翻倍再试。
+		// "上一轮没动、这一轮动了" ⟹ 这一轮的落点必然是紧邻的那一帧（不会跳过）。
+		(function attempt() {
+			if (++n > 12) return done();
+
+			var end = v.duration,
+				t = from + dir * off,
+				clamped = false;
+
+			if (t < 0) { t = 0; clamped = true; }
+			if (isNum(end) && t > end) { t = end; clamped = true; }
+
+			lbSeek(v, s, t, function (mt) {
+				if (mt === null) return done(); // 超时：落点帧未知，按已跳到位处理
+
+				var moved = dir > 0 ? mt > from + 1e-4 : mt < from - 1e-4;
+				if (moved) {
+					// 落点可能跨了多帧时不拿来学习
+					if (!clamped && Math.abs(mt - from) < 1) s.dur = Math.abs(mt - from);
+					return done();
+				}
+				if (clamped) return done(); // 已经是首帧 / 末帧
+
+				off *= 2;
+				if (off > 2) return done();
+				attempt();
+			});
+		})();
+	}
+
+	function lbPump(v) {
+		if (lbq.busy) return;
+		var dir = lbq.list.shift();
+		if (dir === undefined) return;
+
+		lbq.busy = true;
+		lbStep(v, dir, function () {
+			lbq.busy = false;
+			if (lbVisVideo() === v) lbPump(v);
+			else lbq.list.length = 0;
+		});
+	}
+
+	// 每次按键（含按住时系统的重复 keydown）= 一帧；排队执行，一次没走完不会丢
+	function lbNudge(dir) {
+		var v = lbVisVideo();
+		if (!v) return;
+		lbTrack(v);
+		if (lbq.list.length < 2) lbq.list.push(dir);
+		lbPump(v);
+	}
+
+	// 视频一出现在 lightbox 里就开始跟踪帧，这样第一次按键也能直接按真实帧率走
+	function lbWatch() {
+		if (!('MutationObserver' in window)) return;
+		var poll = debounce(function () {
+			var v = lbVisVideo();
+			if (v) lbTrack(v);
+		}, 60);
+		new MutationObserver(poll).observe(document.body, { childList: true, subtree: true });
 	}
 
 	function lbKeys() {
@@ -353,7 +504,7 @@
 			if (!ov || !ov.classList.contains('visible')) return;
 			if (window.modal && window.modal.busy) return;
 
-			// ↑/↓：切换上一个/下一个（复用官方按钮）
+			// ↑/↓：上一个 / 下一个（复用官方按钮）
 			if (k === 'ArrowUp' || k === 'ArrowDown') {
 				var btn = document.getElementById(k === 'ArrowUp' ? 'bbox-prev' : 'bbox-next');
 				if (btn) {
@@ -363,20 +514,12 @@
 				return;
 			}
 
-			// ←/→：视频 = ±5 秒跳转（保持播放状态不变）；图片 = 原生切换
+			// ←/→：视频 = 一帧；图片 → 原生切换
 			if (k === 'ArrowLeft' || k === 'ArrowRight') {
-				var v = lbVisVideo();
-				if (!v) return; // 图片 → 原生行为
+				if (!lbVisVideo()) return;
 				e.preventDefault();
-				e.stopPropagation(); // 阻止原生的"切换媒体"
-				try {
-					var d = v.duration;
-					v.currentTime = Math.max(0,
-						Math.min(isNum(d) ? d : Number.MAX_VALUE,
-							v.currentTime + (k === 'ArrowLeft' ? -5 : 5)));
-				}
-				catch (ex) { }
-				return;
+				e.stopPropagation(); // 原生绑的是"切换媒体"
+				lbNudge(k === 'ArrowLeft' ? -1 : 1);
 			}
 		}, true);
 	}
@@ -402,6 +545,7 @@
 		watchSearch();
 		mediaClicks();
 		lbKeys();
+		lbWatch();
 		setTimeout(markAll, 600);
 	});
 })();

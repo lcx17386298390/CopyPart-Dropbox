@@ -285,15 +285,16 @@
 		mo.observe(document.body, { childList: true, subtree: true, attributes: true });
 	}
 
-	/* ================= 6. 列表视图：视频点击 → 官方 lightbox ================= */
+	/* ================= 6. 列表视图：图片/视频点击 → 官方 lightbox ================= */
 
-	// copyparty 原生行为：列表视图点视频文件名会跳转到裸 URL（浏览器自带播放页，
-	// 无关闭按钮、ESC 无效、无法切换）。这里拦截并改走官方 lightbox（baguettebox），
-	// 获得 关闭X / ESC / ◀▶切换 / 键盘控制 / 计数。
-	// 仅拦截 baguettebox 认作视频的扩展名（webm|mkv|mp4|m4v|mov）；其余保持原生行为。
+	// copyparty 原生行为：列表视图点图片/视频文件名会跳转到裸 URL（浏览器自带
+	// 播放页，无关闭按钮、ESC 无效、无法切换）。这里拦截并改走官方 lightbox
+	// （baguettebox），获得 关闭X / ESC / ↑↓切换 / 键盘控制 / 计数。
+	// 扩展名与 baguettebox 的 re_i / re_v 一致，其余格式保持原生行为。
 	var RE_VID_LB = /\.(webm|mkv|mp4|m4v|mov)(\?|$)/i;
+	var RE_IMG_LB = /\.(a?png|avif|bmp|gif|jfif|jpe?g|jxl|svg|tiff?|webp)(\?|$)/i;
 
-	function vidLightbox(a) {
+	function mediaLightbox(a) {
 		// imshow 内部会合成点击目标链接，标记防止本拦截器再次触发造成递归
 		a.__dbxSynth = true;
 		// 网格卡片带 ref 属性用于 onChange 写 hash（#gf-xxx）；列表链接没有，
@@ -310,7 +311,7 @@
 		}
 	}
 
-	function videoLightbox() {
+	function mediaClicks() {
 		document.addEventListener('click', function (e) {
 			if (e.defaultPrevented || e.button) return;
 			if (e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return;
@@ -320,34 +321,95 @@
 			if (!a) return;
 			if (a.__dbxSynth) { a.__dbxSynth = false; return; }
 			var href = a.getAttribute('href') || '';
-			if (!RE_VID_LB.test(href)) return;
+			if (!RE_VID_LB.test(href) && !RE_IMG_LB.test(href)) return;
 			if (!window.thegrid || !window.thegrid.imshow) return;
 			e.preventDefault();
-			vidLightbox(a);
+			mediaLightbox(a);
 		}, true);
 	}
 
-	/* ================= 7. lightbox 上下键切换 ================= */
+	/* ================= 7. lightbox 按键：↑↓ 切换 + ←→ 帧进/快退 ================= */
 
-	// 用户习惯用 ↑/↓ 在图片/视频间切换（原生 lightbox 只支持 ←/→ 或 J/L）。
-	// lightbox 打开时：↑ = 上一个（bbox-prev），↓ = 下一个（bbox-next）。
-	// 通过点击原生按钮实现，完全复用官方的切换/循环/hash 逻辑。
-	function lightboxUpDown() {
+	// 仿旧 flask 播放器的按键手感：
+	//   ↑ / ↓        切换 上一个/下一个 媒体
+	//   ← / → 短按   暂停并步进 1 帧（按 25fps 计）
+	//   ← / → 长按   持续快退/快进（约 4 倍速）
+	// 图片没有帧概念，←/→ 交给原生（切换上一张/下一张）。
+	// 原生 baguettebox 把 ←/→ 绑定成"切换媒体"，这里在捕获阶段拦截，
+	// 仅当当前可见项是视频时接管，阻止原生切换。
+	var lbHold = { key: null, timer: null, itv: null };
+
+	function lbVisVideo() {
+		var ov = document.getElementById('bbox-overlay');
+		if (!ov || !ov.classList.contains('visible')) return null;
+		if (window.modal && window.modal.busy) return null;
+		return ov.querySelector('.full-image.vis video');
+	}
+
+	function lbSeek(v, delta) {
+		try {
+			var d = v.duration,
+				t = v.currentTime + delta;
+			if (t < 0) t = 0;
+			if (isNum(d) && t > d - 0.04) t = Math.max(0, d - 0.04);
+			v.currentTime = t;
+		}
+		catch (ex) { }
+	}
+
+	function lbStopHold() {
+		if (lbHold.timer) { clearTimeout(lbHold.timer); lbHold.timer = null; }
+		if (lbHold.itv) { clearInterval(lbHold.itv); lbHold.itv = null; }
+		lbHold.key = null;
+	}
+
+	function lbKeys() {
 		document.addEventListener('keydown', function (e) {
 			if (e.defaultPrevented) return;
 			if (e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return;
 			var k = (e.key || '') + '';
-			if (k !== 'ArrowUp' && k !== 'ArrowDown') return;
-
 			var ov = document.getElementById('bbox-overlay');
 			if (!ov || !ov.classList.contains('visible')) return;
 			if (window.modal && window.modal.busy) return;
 
-			var btn = document.getElementById(k === 'ArrowUp' ? 'bbox-prev' : 'bbox-next');
-			if (btn) {
-				e.preventDefault();
-				btn.click();
+			// ↑/↓：切换上一个/下一个（复用官方按钮）
+			if (k === 'ArrowUp' || k === 'ArrowDown') {
+				var btn = document.getElementById(k === 'ArrowUp' ? 'bbox-prev' : 'bbox-next');
+				if (btn) {
+					e.preventDefault();
+					btn.click();
+				}
+				return;
 			}
+
+			// ←/→：视频 = 帧进/快退；图片 = 保持原生切换
+			if (k === 'ArrowLeft' || k === 'ArrowRight') {
+				var v = lbVisVideo();
+				if (!v) return; // 图片 → 原生行为
+				e.preventDefault();
+				e.stopPropagation(); // 阻止原生的"切换媒体"
+
+				if (e.repeat) return; // 长按期间的原生重复事件由定时器接管
+
+				var dir = k === 'ArrowLeft' ? -1 : 1;
+				lbStopHold();
+				lbHold.key = k;
+				if (!v.paused) v.pause(); // 短按步进前先暂停
+				lbSeek(v, dir / 25);      // 1 帧 ≈ 25fps
+				// 按住 400ms 后进入持续快进/快退（0.5s / 120ms ≈ 4 倍速）
+				lbHold.timer = setTimeout(function () {
+					lbHold.itv = setInterval(function () {
+						var vv = lbVisVideo();
+						if (!vv) return lbStopHold();
+						lbSeek(vv, dir * 0.5);
+					}, 120);
+				}, 400);
+				return;
+			}
+		}, true);
+
+		document.addEventListener('keyup', function (e) {
+			if ((e.key || '') === lbHold.key) lbStopHold();
 		}, true);
 	}
 
@@ -370,8 +432,8 @@
 		buildSidebar();
 		watchMarks();
 		watchSearch();
-		videoLightbox();
-		lightboxUpDown();
+		mediaClicks();
+		lbKeys();
 		setTimeout(markAll, 600);
 	});
 })();

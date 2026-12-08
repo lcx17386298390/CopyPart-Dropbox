@@ -285,7 +285,49 @@
 		mo.observe(document.body, { childList: true, subtree: true, attributes: true });
 	}
 
-	/* ================= 6. 上游兼容垫片 ================= */
+	/* ================= 6. 列表视图：视频点击 → 官方 lightbox ================= */
+
+	// copyparty 原生行为：列表视图点视频文件名会跳转到裸 URL（浏览器自带播放页，
+	// 无关闭按钮、ESC 无效、无法切换）。这里拦截并改走官方 lightbox（baguettebox），
+	// 获得 关闭X / ESC / ◀▶切换 / 键盘控制 / 计数。
+	// 仅拦截 baguettebox 认作视频的扩展名（webm|mkv|mp4|m4v|mov）；其余保持原生行为。
+	var RE_VID_LB = /\.(webm|mkv|mp4|m4v|mov)(\?|$)/i;
+
+	function vidLightbox(a) {
+		// imshow 内部会合成点击目标链接，标记防止本拦截器再次触发造成递归
+		a.__dbxSynth = true;
+		// 网格卡片带 ref 属性用于 onChange 写 hash（#gf-xxx）；列表链接没有，
+		// 补上让 URL 行为与网格视图一致（否则出现 #gnull）
+		if (!a.getAttribute('ref')) a.setAttribute('ref', a.id);
+		try {
+			window.thegrid.imshow(
+				a.getAttribute('href').split('?')[0].split('/').pop()
+			);
+		}
+		catch (ex) {
+			a.__dbxSynth = false;
+			window.location = a.href; // 兜底：保持原生行为
+		}
+	}
+
+	function videoLightbox() {
+		document.addEventListener('click', function (e) {
+			if (e.defaultPrevented || e.button) return;
+			if (e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return;
+			var t = e.target;
+			if (!t || !t.closest) return;
+			var a = t.closest('#files a[id^="f-"]');
+			if (!a) return;
+			if (a.__dbxSynth) { a.__dbxSynth = false; return; }
+			var href = a.getAttribute('href') || '';
+			if (!RE_VID_LB.test(href)) return;
+			if (!window.thegrid || !window.thegrid.imshow) return;
+			e.preventDefault();
+			vidLightbox(a);
+		}, true);
+	}
+
+	/* ================= 7. 上游兼容垫片 ================= */
 
 	// copyparty 的 cliptxt(txt, ok) 在 fileman.cpy 里被单参调用；
 	// 剪贴板 API 被拒时 fallback 会执行 ok() → "ok is not a function" 报错。
@@ -304,6 +346,7 @@
 		buildSidebar();
 		watchMarks();
 		watchSearch();
+		videoLightbox();
 		setTimeout(markAll, 600);
 	});
 })();

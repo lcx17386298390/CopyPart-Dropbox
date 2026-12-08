@@ -1296,8 +1296,7 @@ html.z #repl:hover {
 	color: var(--dbx-accent);
 }
 
-/* 图片/视频 lightbox：关闭X、上一页/下一页箭头常显（原生是悬停才出现，
-   用户常以为没有关闭按钮） */
+/* 图片/视频 lightbox */
 
 /* 层叠修复：原生 lightbox z-index 只有 10、右键菜单只有 3，
    会被本主题的固定顶栏（55/60）盖住，导致 X 关闭按钮不可见 */
@@ -1311,16 +1310,7 @@ html.z #rcm {
 	z-index: 65;
 }
 
-html.y #bbox-prev.off,
-html.z #bbox-prev.off {
-	left: 1%;
-}
-
-html.y #bbox-next.off,
-html.z #bbox-next.off {
-	right: 1%;
-}
-
+/* 顶部控制条（含关闭X）常显；◀▶箭头保持原生行为（悬停出现，左右键/上下键切换） */
 html.y #bbox-btns.off,
 html.z #bbox-btns.off {
 	top: .5em;

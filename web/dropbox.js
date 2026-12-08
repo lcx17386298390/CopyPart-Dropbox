@@ -327,7 +327,31 @@
 		}, true);
 	}
 
-	/* ================= 7. 上游兼容垫片 ================= */
+	/* ================= 7. lightbox 上下键切换 ================= */
+
+	// 用户习惯用 ↑/↓ 在图片/视频间切换（原生 lightbox 只支持 ←/→ 或 J/L）。
+	// lightbox 打开时：↑ = 上一个（bbox-prev），↓ = 下一个（bbox-next）。
+	// 通过点击原生按钮实现，完全复用官方的切换/循环/hash 逻辑。
+	function lightboxUpDown() {
+		document.addEventListener('keydown', function (e) {
+			if (e.defaultPrevented) return;
+			if (e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return;
+			var k = (e.key || '') + '';
+			if (k !== 'ArrowUp' && k !== 'ArrowDown') return;
+
+			var ov = document.getElementById('bbox-overlay');
+			if (!ov || !ov.classList.contains('visible')) return;
+			if (window.modal && window.modal.busy) return;
+
+			var btn = document.getElementById(k === 'ArrowUp' ? 'bbox-prev' : 'bbox-next');
+			if (btn) {
+				e.preventDefault();
+				btn.click();
+			}
+		}, true);
+	}
+
+	/* ================= 8. 上游兼容垫片 ================= */
 
 	// copyparty 的 cliptxt(txt, ok) 在 fileman.cpy 里被单参调用；
 	// 剪贴板 API 被拒时 fallback 会执行 ok() → "ok is not a function" 报错。
@@ -347,6 +371,7 @@
 		watchMarks();
 		watchSearch();
 		videoLightbox();
+		lightboxUpDown();
 		setTimeout(markAll, 600);
 	});
 })();

@@ -328,39 +328,20 @@
 		}, true);
 	}
 
-	/* ================= 7. lightbox 按键：↑↓ 切换 + ←→ 帧进/快退 ================= */
+	/* ================= 7. lightbox 按键：与旧 flask 播放器一致 ================= */
 
-	// 仿旧 flask 播放器的按键手感：
-	//   ↑ / ↓        切换 上一个/下一个 媒体
-	//   ← / → 短按   暂停并步进 1 帧（按 25fps 计）
-	//   ← / → 长按   持续快退/快进（约 4 倍速）
-	// 图片没有帧概念，←/→ 交给原生（切换上一张/下一张）。
+	// 按键行为完全对齐旧 flask 播放器（git 历史 templates/index.html）：
+	//   ↑ / ↓   切换 上一个/下一个
+	//   ← / →   视频跳转 ∓5 秒；不改播放状态（暂停就暂停，播放就播放）；
+	//           长按靠浏览器按键重复 = 连续跳转（旧实现即如此）
+	//   图片的 ←/→ 交给原生（切换上一张/下一张）
 	// 原生 baguettebox 把 ←/→ 绑定成"切换媒体"，这里在捕获阶段拦截，
-	// 仅当当前可见项是视频时接管，阻止原生切换。
-	var lbHold = { key: null, timer: null, itv: null };
-
+	// 仅当当前可见项是视频时接管。
 	function lbVisVideo() {
 		var ov = document.getElementById('bbox-overlay');
 		if (!ov || !ov.classList.contains('visible')) return null;
 		if (window.modal && window.modal.busy) return null;
 		return ov.querySelector('.full-image.vis video');
-	}
-
-	function lbSeek(v, delta) {
-		try {
-			var d = v.duration,
-				t = v.currentTime + delta;
-			if (t < 0) t = 0;
-			if (isNum(d) && t > d - 0.04) t = Math.max(0, d - 0.04);
-			v.currentTime = t;
-		}
-		catch (ex) { }
-	}
-
-	function lbStopHold() {
-		if (lbHold.timer) { clearTimeout(lbHold.timer); lbHold.timer = null; }
-		if (lbHold.itv) { clearInterval(lbHold.itv); lbHold.itv = null; }
-		lbHold.key = null;
 	}
 
 	function lbKeys() {
@@ -382,34 +363,21 @@
 				return;
 			}
 
-			// ←/→：视频 = 帧进/快退；图片 = 保持原生切换
+			// ←/→：视频 = ±5 秒跳转（保持播放状态不变）；图片 = 原生切换
 			if (k === 'ArrowLeft' || k === 'ArrowRight') {
 				var v = lbVisVideo();
 				if (!v) return; // 图片 → 原生行为
 				e.preventDefault();
 				e.stopPropagation(); // 阻止原生的"切换媒体"
-
-				if (e.repeat) return; // 长按期间的原生重复事件由定时器接管
-
-				var dir = k === 'ArrowLeft' ? -1 : 1;
-				lbStopHold();
-				lbHold.key = k;
-				if (!v.paused) v.pause(); // 短按步进前先暂停
-				lbSeek(v, dir / 25);      // 1 帧 ≈ 25fps
-				// 按住 400ms 后进入持续快进/快退（0.5s / 120ms ≈ 4 倍速）
-				lbHold.timer = setTimeout(function () {
-					lbHold.itv = setInterval(function () {
-						var vv = lbVisVideo();
-						if (!vv) return lbStopHold();
-						lbSeek(vv, dir * 0.5);
-					}, 120);
-				}, 400);
+				try {
+					var d = v.duration;
+					v.currentTime = Math.max(0,
+						Math.min(isNum(d) ? d : Number.MAX_VALUE,
+							v.currentTime + (k === 'ArrowLeft' ? -5 : 5)));
+				}
+				catch (ex) { }
 				return;
 			}
-		}, true);
-
-		document.addEventListener('keyup', function (e) {
-			if ((e.key || '') === lbHold.key) lbStopHold();
 		}, true);
 	}
 

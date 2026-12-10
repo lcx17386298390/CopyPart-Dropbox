@@ -1029,23 +1029,42 @@ html.z #rcm > .sep {
 
 /* ============================ 10. 弹窗 / 提示 ============================ */
 
-html.y .modal,
-html.z .modal {
+/* 注意：弹窗的真实 DOM 是 <div id="modal">（util.js 的 mknod 第二参数是 id），
+   内容卡片是 #modalc——原生把它写死为白底 #f7f7f7 + 深字，
+   深色模式下若只改文字颜色就会出现"白底白字"，所以两套主题都要给卡片配色 */
+
+html.y #modal,
+html.z #modal {
 	text-shadow: none;
 }
 
-html.y .modal table,
-html.z .modal table {
+html.y #modalc,
+html.z #modalc {
 	background: var(--dbx-surface);
+	color: var(--dbx-fg);
+	font-size: 13px;
 	border: 1px solid var(--dbx-border);
 	border-radius: 12px;
 	box-shadow: 0 16px 48px rgba(30, 25, 25, 0.24);
 }
 
-html.y #modalc,
-html.z #modalc {
+html.y #modalc a,
+html.z #modalc a {
+	color: var(--dbx-accent);
+}
+
+html.y #modalc td,
+html.z #modalc td {
 	color: var(--dbx-fg);
-	font-size: 13px;
+	border-color: var(--dbx-border);
+}
+
+html.y #modali,
+html.z #modali {
+	background: var(--dbx-surface);
+	color: var(--dbx-fg);
+	border: 1px solid var(--dbx-border2);
+	border-radius: 6px;
 }
 
 html.y #modal-ok,
